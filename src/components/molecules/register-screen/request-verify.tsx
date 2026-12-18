@@ -1,35 +1,21 @@
-import  {useEffect, useState} from 'react';
-import {useNavigation} from '@react-navigation/native';
-import {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useDispatch, useSelector} from 'react-redux';
+import {useEffect, useState} from 'react';
+import {useSelector} from 'react-redux';
 
 import Loading from '../../atoms/common/loading/loading';
 import ToastPopup from '../../atoms/common/popup/toast-popup';
 import {TOAST_DIRECTION} from '../../atoms/common/popup/toast-popup.view';
 import {AuthApi, IS_TEST} from '../../../api/auth/auth.api';
-import {UserApi} from '../../../api/user/user.api';
-import {setAuthorizationToken} from '../../../api/authorize-axios';
 
 import RequestVerifyView from './request-verify.view';
 import {BLANK} from '../../../constants/common';
 import {getFormattedMobilePhone, getFormattedName} from '../../../utils/format';
 import {DESTRUCTIVE} from '../../../constants/style/color';
-import {setUser} from '../../../redux/reducers/user-reducer';
 import {RootState} from '../../../redux/store';
-import {
-  AUTH_STACK,
-  AuthStackParams,
-} from '../../../constants/navigator/navigator';
 
 const RequestVerify = () => {
-  const dispatch = useDispatch();
-  const {provider, providerId} = useSelector((state: RootState) => state.auth);
-
-  const navigation =
-    useNavigation<NativeStackNavigationProp<AuthStackParams>>();
+  const {provider} = useSelector((state: RootState) => state.auth);
 
   const authApi = new AuthApi(false);
-  const userApi = new UserApi(false);
 
   const [thrownError, setThrownError] = useState<Error | null>(null);
   if (thrownError) {

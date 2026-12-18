@@ -4,6 +4,7 @@ export const AUTH_STACK = {
   MAIN_BOTTOM_TAB: {NAME: 'MainBottomTabNav', TITLE: '메인 스택'},
   REGISTER: {NAME: 'RegisterScreen', TITLE: '회원등록 화면'},
   APP: {NAME: 'AppScreen', TITLE: '앱'},
+  FOUNDATION: {NAME: 'FoundationScreen', TITLE: '공통 UI 검증'},
 } as const;
 
 export type AuthStackParams = {

@@ -5,6 +5,7 @@
     "lib": ["esnext"],
     "jsx": "react-native",
     "strict": true,
+    "allowSyntheticDefaultImports": true,
     "noEmit": true,
     "isolatedModules": true,
     "moduleResolution": "node",

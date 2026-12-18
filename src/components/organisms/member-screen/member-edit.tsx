@@ -56,7 +56,7 @@ const MemberEdit = ({
       });
       onUpdated();
       onClose();
-    } catch (e) {
+    } catch {
       Alert.alert(
         '수정 실패',
         '입력값을 확인하거나 잠시 후 다시 시도해주세요.',

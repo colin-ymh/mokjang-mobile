@@ -24,7 +24,7 @@ type LeaveChurchParams = {
 export class UserApi {
   private _url: string;
 
-  constructor(useBaseURL: boolean) {
+  constructor(_useBaseURL: boolean) {
     this._url = IS_PRODUCTION
       ? SERVER_URL // 실제 사용할 url
       : TEST_SERVER_URL; // 개발용 url

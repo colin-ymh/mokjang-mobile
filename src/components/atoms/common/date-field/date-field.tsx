@@ -1,79 +1,106 @@
 import {useState} from 'react';
 import {Platform, Pressable, StyleSheet} from 'react-native';
-import DateTimePicker, {
-  DateTimePickerEvent,
-} from '@react-native-community/datetimepicker';
-
+import DateTimePicker from '@react-native-community/datetimepicker';
+import {useTranslation} from 'react-i18next';
 import {MainText} from '../text/main-text';
-import {GRAY} from '../../../../constants/style/color';
+import Button from '../button/button';
+import BottomSheet from '../popup/bottom-sheet';
+import {
+  colors,
+  control,
+  radius,
+  spacing,
+  typography,
+} from '../../../../constants/style/tokens';
+import {
+  getDateStringFromDate,
+  getTimeStringFromDate,
+} from '../../../../utils/date';
 
 type DateFieldProps = {
   value: Date;
   mode: 'date' | 'time';
   onChange: (date: Date) => void;
+  disabled?: boolean;
 };
-
-const formatYMD = (date: Date) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
-const formatHM = (date: Date) => {
-  const h = String(date.getHours()).padStart(2, '0');
-  const m = String(date.getMinutes()).padStart(2, '0');
-  return `${h}:${m}`;
-};
-
-// 날짜/시간 단일 필드. iOS는 컴팩트 네이티브 피커, Android는 버튼+다이얼로그.
-const DateField = ({value, mode, onChange}: DateFieldProps) => {
+export default function DateField({
+  value,
+  mode,
+  onChange,
+  disabled = false,
+}: DateFieldProps) {
+  const {t} = useTranslation();
   const [open, setOpen] = useState(false);
-
-  const handleChange = (event: DateTimePickerEvent, selected?: Date) => {
-    if (Platform.OS === 'android') setOpen(false);
-    if (event.type === 'dismissed' || !selected) return;
-    onChange(selected);
+  const [draft, setDraft] = useState(value);
+  const label = t(mode === 'date' ? 'common.date' : 'common.time');
+  const formatted =
+    mode === 'date'
+      ? getDateStringFromDate(value)
+      : getTimeStringFromDate(value);
+  const handleChange = (_event: unknown, selected: Date) => {
+    if (Platform.OS === 'android') {
+      setOpen(false);
+      onChange(selected);
+    } else setDraft(selected);
   };
-
-  if (Platform.OS === 'ios') {
-    return (
-      <DateTimePicker
-        value={value}
-        mode={mode}
-        display="compact"
-        onChange={handleChange}
-      />
-    );
-  }
-
   return (
     <>
-      <Pressable style={styles.input} onPress={() => setOpen(true)}>
-        <MainText fontSize={15} color={GRAY.EXTRA_DARK}>
-          {mode === 'date' ? formatYMD(value) : formatHM(value)}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${formatted}`}
+        accessibilityState={{expanded: open, disabled}}
+        disabled={disabled}
+        style={[styles.input, disabled && styles.disabled]}
+        onPress={() => {
+          setDraft(value);
+          setOpen(true);
+        }}>
+        <MainText fontSize={typography.body} color={colors.text}>
+          {formatted}
         </MainText>
       </Pressable>
-      {open ? (
-        <DateTimePicker
-          value={value}
-          mode={mode}
-          display="default"
-          onChange={handleChange}
-        />
-      ) : null}
+      {Platform.OS === 'ios' ? (
+        <BottomSheet
+          title={label}
+          visible={open}
+          onClose={() => setOpen(false)}>
+          <DateTimePicker
+            value={draft}
+            mode={mode}
+            display="spinner"
+            onValueChange={handleChange}
+            onDismiss={() => setOpen(false)}
+          />
+          <Button
+            text={t('common.confirm')}
+            onPress={() => {
+              onChange(draft);
+              setOpen(false);
+            }}
+          />
+        </BottomSheet>
+      ) : (
+        open && (
+          <DateTimePicker
+            value={value}
+            mode={mode}
+            display="default"
+            onValueChange={handleChange}
+            onDismiss={() => setOpen(false)}
+          />
+        )
+      )}
     </>
   );
-};
-
+}
 const styles = StyleSheet.create({
   input: {
+    minHeight: control.height,
     borderWidth: 1,
-    borderColor: GRAY.LIGHT,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderColor: colors.border,
+    borderRadius: radius.control,
+    paddingHorizontal: spacing.md,
+    justifyContent: 'center',
   },
+  disabled: {backgroundColor: colors.background},
 });
-
-export default DateField;

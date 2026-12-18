@@ -56,7 +56,7 @@ const RequestVerifyView = ({
           <BorderInput
             value={name}
             onChangeText={onChangeName}
-            editable={isRequested}
+            readOnly={isRequested}
             placeholder={t('placeholder.name')}
           />
         </View>
@@ -70,7 +70,7 @@ const RequestVerifyView = ({
           <BorderInput
             value={mobilePhone}
             onChangeText={onChangeMobilePhone}
-            editable={isRequested}
+            readOnly={isRequested}
             placeholder={t('placeholder.mobilePhone')}
           />
         </View>
@@ -91,7 +91,7 @@ const RequestVerifyView = ({
           <BorderInput
             value={verifyNumber}
             onChangeText={onChangeVerifyNumber}
-            editable={isVerified}
+            readOnly={isVerified}
             placeholder={t('placeholder.verifyNumber')}
           />
         </View>

@@ -5,6 +5,7 @@ import LoginScreen from '../screens/auth-stack/login-screen';
 import RegisterScreen from '../screens/auth-stack/register-screen';
 import MainBottomTab from './main-bottom-tab';
 import AppScreen from '../screens/app/app-screen';
+import FoundationScreen from '../screens/auth-stack/foundation-screen';
 
 const Stack = createNativeStackNavigator<AuthStackParams>();
 
@@ -25,6 +26,12 @@ const AuthStack = ({}: AuthStackProps) => {
         component={RegisterScreen}
       />
       <Stack.Screen name={AUTH_STACK.APP.NAME} component={AppScreen} />
+      {__DEV__ && (
+        <Stack.Screen
+          name={AUTH_STACK.FOUNDATION.NAME}
+          component={FoundationScreen}
+        />
+      )}
     </Stack.Navigator>
   );
 };

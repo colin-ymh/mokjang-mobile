@@ -7,11 +7,13 @@ import {BLANK} from '../constants/common';
 export const getDateFromString = (dateString: string | null) => {
   if (!dateString) return null;
 
-  const lengthLimit = 10;
-  const limited = dateString.slice(0, lengthLimit);
-
-  if (limited.length === 10) return new Date(limited);
-  else return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+    // Calendar dates represent a local day, not midnight UTC.
+    const date = new Date(`${dateString}T00:00:00`);
+    return getStringFromDate(date) === dateString ? date : null;
+  }
+  const date = new Date(dateString);
+  return Number.isNaN(date.getTime()) ? null : date;
 };
 
 /**
@@ -19,7 +21,7 @@ export const getDateFromString = (dateString: string | null) => {
  * @param date
  */
 export const getStringFromDate = (date: Date | null) => {
-  if (!date) return BLANK;
+  if (!date || Number.isNaN(date.getTime())) return BLANK;
 
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0'); // 0-based index이므로 +1
@@ -89,4 +91,14 @@ export const getMinuteFromSecond = (target: number) => {
   const second = String(target % 60).padStart(2, '0');
 
   return `${minute}:${second}`;
+};
+
+// Match the web utility contract for instants and local calendar field display.
+export const getDateFromDateString = (value: string) => new Date(value);
+export const getDateStringFromDate = getStringFromDate;
+export const getTimeStringFromDate = (date: Date) => {
+  if (Number.isNaN(date.getTime())) return BLANK;
+  return `${String(date.getHours()).padStart(2, '0')}:${String(
+    date.getMinutes(),
+  ).padStart(2, '0')}`;
 };

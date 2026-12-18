@@ -43,7 +43,7 @@ type getSignInBody = {
 export class AuthApi {
   private _url: string;
 
-  constructor(useBaseURL: boolean) {
+  constructor(_useBaseURL: boolean) {
     this._url = IS_PRODUCTION
       ? SERVER_URL // 실제 사용할 url
       : TEST_SERVER_URL; // 개발용 url
@@ -88,12 +88,10 @@ export class AuthApi {
     const {provider, providerId} = params;
 
     const url = new URL(`/auth/test/sign-in`, this._url);
-    url.searchParams.set('provider', provider);
-    url.searchParams.set('providerId', providerId);
-    url.searchParams.set('loginOption', 'test');
-
     try {
-      return await authorizeAxios.post(url.toString());
+      return await authorizeAxios.post(url.toString(), undefined, {
+        params: {provider, providerId, loginOption: 'test'},
+      });
     } catch (serverError: any) {
       if (serverError.response) {
         const {message, error, statusCode} = serverError.response.data;

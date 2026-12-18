@@ -1,7 +1,13 @@
-import {forwardRef, useMemo} from 'react';
+import {forwardRef, useMemo, useState} from 'react';
 import {StyleSheet, TextInput, TextInputProps, TextStyle} from 'react-native';
 
-import {BLACK, GRAY, WHITE} from '../../../../constants/style/color';
+import {
+  control,
+  radius,
+  spacing,
+  typography,
+} from '../../../../constants/style/tokens';
+import {BLACK, GRAY, MAIN, WHITE} from '../../../../constants/style/color';
 import {BLANK} from '../../../../constants/common';
 
 /**
@@ -13,7 +19,7 @@ type BorderInputProps = TextInputProps & {
   height?: number;
   width?: number;
   backgroundColor?: string;
-  editable?: boolean; // 기존 로직 유지(배경색 분기용)
+  editable?: boolean;
   value?: string;
 };
 
@@ -26,32 +32,45 @@ const BorderInput = forwardRef<TextInput, BorderInputProps>(
   (
     {
       readOnly = false,
-      borderColor = GRAY.DEFAULT,
+      borderColor = GRAY.LIGHT,
       value = BLANK,
       height,
       width,
-      editable = false,
+      editable = true,
+      onFocus,
+      onBlur,
       backgroundColor = WHITE,
       style,
       ...props
     },
     ref,
   ) => {
+    const [focused, setFocused] = useState(false);
+    const canEdit = editable && !readOnly;
     const inputStyle = useMemo<TextStyle>(() => {
       return {
         width: width ?? '100%',
-        height, // undefined면 자동 높이
-        borderColor,
-        backgroundColor: editable ? GRAY.LIGHT : backgroundColor,
+        height,
+        borderColor: focused ? MAIN.DEFAULT : borderColor,
+        backgroundColor: canEdit ? backgroundColor : GRAY.BACKGROUND,
       };
-    }, [width, height, borderColor, editable, backgroundColor]);
+    }, [width, height, borderColor, canEdit, backgroundColor, focused]);
 
     return (
       <TextInput
         ref={ref}
         value={value}
-        editable={!readOnly}
-        pointerEvents={!readOnly ? 'auto' : 'none'}
+        editable={canEdit}
+        accessibilityState={{disabled: !canEdit}}
+        placeholderTextColor={GRAY.DARK}
+        onFocus={event => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={event => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
         style={[styles.input, inputStyle, style]}
         {...props}
       />
@@ -65,11 +84,12 @@ export default BorderInput;
 
 const styles = StyleSheet.create({
   input: {
-    fontSize: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 15,
+    minHeight: control.height,
+    fontSize: typography.body,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderRadius: 5,
+    borderRadius: radius.control,
     color: BLACK,
   },
 });

@@ -1,4 +1,26 @@
 {
+  "common": {
+    "comingSoon": "Coming soon.",
+    "back": "Back",
+    "close": "Close",
+    "select": "Select",
+    "empty": "No items to show.",
+    "date": "Date",
+    "time": "Time",
+    "confirm": "Confirm",
+    "loading": "Loading",
+    "error": "Unable to load.",
+    "retry": "Try again"
+  },
+  "navigation": {
+    "HomeScreen": "Home",
+    "MemberScreen": "Members",
+    "VisitationScreen": "Visits",
+    "AttendanceScreen": "Attendance",
+    "EducationScreen": "Education",
+    "TaskScreen": "Tasks",
+    "CalendarScreen": "Calendar"
+  },
   "name": "Name",
   "mobilePhone": "Mobile Phone",
   "verifyNumber": "Verify Number",

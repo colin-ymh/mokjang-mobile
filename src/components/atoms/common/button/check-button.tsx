@@ -1,4 +1,4 @@
-import  {useEffect, useRef, useState, useMemo} from 'react';
+import {useEffect, useRef, useState, useMemo} from 'react';
 import {
   Pressable,
   Animated,
@@ -8,7 +8,7 @@ import {
   ViewStyle,
 } from 'react-native';
 
-import Check from '../../../../../public/svg/check.svg';
+import Svg, {Path} from 'react-native-svg';
 import {GRAY, MAIN} from '../../../../constants/style/color';
 
 type CheckButtonProps = {
@@ -18,6 +18,7 @@ type CheckButtonProps = {
   width?: number;
   height?: number;
   isStopPropagation?: boolean;
+  accessibilityLabel?: string;
 };
 
 const CheckButton = ({
@@ -27,6 +28,7 @@ const CheckButton = ({
   width = 25,
   height = 25,
   isStopPropagation = true,
+  accessibilityLabel,
 }: CheckButtonProps) => {
   const [isChecked, setIsChecked] = useState<boolean>(value);
 
@@ -71,10 +73,24 @@ const CheckButton = ({
   return (
     <Pressable
       style={[styles.container, containerStyle]}
+      accessibilityRole="checkbox"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{checked: isChecked, disabled}}
+      disabled={disabled}
+      hitSlop={10}
       onPress={handlePress}
       testID="CheckButtonContainer">
       <Animated.View style={{opacity: animatedOpacity}}>
-        <Check width={25} height={25} stroke={MAIN.DEFAULT} />
+        <Svg width={width} height={height} viewBox="0 0 24 24">
+          <Path
+            d="m4.5 12.75 6 6 9-13.5"
+            stroke={MAIN.DEFAULT}
+            strokeWidth={1.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        </Svg>
       </Animated.View>
     </Pressable>
   );

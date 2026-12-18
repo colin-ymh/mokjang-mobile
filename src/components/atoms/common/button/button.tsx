@@ -1,7 +1,20 @@
 import {ReactNode, useEffect, useMemo, useRef} from 'react';
-import {Pressable, Animated, StyleSheet, ViewStyle} from 'react-native';
+import {
+  Pressable,
+  Animated,
+  StyleSheet,
+  ViewStyle,
+  ActivityIndicator,
+} from 'react-native';
 
-import {MAIN, WHITE} from '../../../../constants/style/color';
+import {control, radius, spacing} from '../../../../constants/style/tokens';
+import {
+  MAIN,
+  WHITE,
+  BLACK,
+  GRAY,
+  DESTRUCTIVE,
+} from '../../../../constants/style/color';
 import {MainText, MainTextProps} from '../text/main-text';
 
 export type ButtonProps = MainTextProps & {
@@ -16,6 +29,8 @@ export type ButtonProps = MainTextProps & {
   borderRadius?: number;
   children?: ReactNode;
   borderColor?: string;
+  variant?: 'primary' | 'secondary' | 'destructive';
+  loading?: boolean;
 };
 
 /** AnimatedPressable: Pressable을 Animated로 래핑 */
@@ -23,20 +38,29 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const Button = ({
   text,
-  disabled = false,
+  disabled: isDisabled = false,
+  loading = false,
+  variant = 'primary',
   onPress,
   width,
   height,
-  backgroundColor = MAIN.DEFAULT,
+  backgroundColor = variant === 'secondary'
+    ? WHITE
+    : variant === 'destructive'
+    ? DESTRUCTIVE.DEFAULT
+    : MAIN.DEFAULT,
   isShadow = false,
-  borderRadius = 5,
+  borderRadius = radius.control,
   // text props
-  color = WHITE,
+  color = variant === 'secondary' ? MAIN.DEFAULT : WHITE,
   fontWeight,
   fontSize,
   children,
-  borderColor,
+  borderColor = variant === 'secondary' ? GRAY.LIGHT : undefined,
+  accessibilityLabel,
+  testID,
 }: ButtonProps) => {
+  const disabled = isDisabled || loading;
   const animatedOpacity = useRef(
     new Animated.Value(disabled ? 0.6 : 1),
   ).current;
@@ -88,11 +112,11 @@ const Button = ({
 
     // height 처리
     if (typeof height === 'number') s.height = height;
-    else s.height = '100%';
+    else s.minHeight = control.height;
 
     // background / radius / border
     s.backgroundColor = backgroundColor || 'transparent';
-    s.borderRadius = borderRadius ?? 5;
+    s.borderRadius = borderRadius;
 
     if (borderColor) {
       s.borderWidth = 1;
@@ -113,11 +137,17 @@ const Button = ({
         isShadow ? styles.shadow : styles.noShadow,
         animatedStyle,
       ]}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? text}
+      accessibilityState={{disabled, busy: loading}}
+      testID={testID}
       disabled={disabled}
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}>
-      {children ? (
+      {loading ? (
+        <ActivityIndicator color={color} />
+      ) : children ? (
         children
       ) : (
         <MainText color={color} fontWeight={fontWeight} fontSize={fontSize}>
@@ -135,11 +165,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
   },
 
   // iOS / Android 그림자
   shadow: {
-    shadowColor: '#000',
+    shadowColor: BLACK,
     shadowOffset: {width: 2, height: 2},
     shadowOpacity: 0.2,
     shadowRadius: 5,

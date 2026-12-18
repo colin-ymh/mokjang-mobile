@@ -1,6 +1,7 @@
 import {Text, StyleSheet, TextProps, TextStyle} from 'react-native';
 
 import {SIZE} from '../../../../constants/style/style';
+import {typography} from '../../../../constants/style/tokens';
 import {BLACK} from '../../../../constants/style/color';
 
 export type MainTextProps = TextProps & {
@@ -17,14 +18,14 @@ const getFontSize = (size?: SIZE, fontSize?: number): number => {
     case SIZE.EXTRA_SMALL:
       return 10;
     case SIZE.SMALL:
-      return 12;
+      return typography.caption;
     case SIZE.LARGE:
-      return 16;
+      return typography.body;
     case SIZE.EXTRA_LARGE:
       return 20;
     case SIZE.MEDIUM:
     default:
-      return 14;
+      return typography.secondary;
   }
 };
 

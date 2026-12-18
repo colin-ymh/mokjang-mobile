@@ -94,7 +94,7 @@ const MemberDetail = ({
             await memberApi.deleteMember({churchId, memberId});
             onDeleted();
             onClose();
-          } catch (e) {
+          } catch {
             Alert.alert('삭제 실패', '잠시 후 다시 시도해주세요.');
           }
         },

@@ -39,6 +39,15 @@ const LoginScreen = ({navigation}: LoginScreenProps) => {
   return (
     <View style={styles.container}>
       <Login />
+      {__DEV__ && (
+        <View style={styles.testBox}>
+          <Button
+            variant="secondary"
+            text="공통 UI 검증"
+            onPress={() => navigation.navigate(AUTH_STACK.FOUNDATION.NAME)}
+          />
+        </View>
+      )}
       {!IS_PRODUCTION && (
         <View style={styles.testBox}>
           <Button

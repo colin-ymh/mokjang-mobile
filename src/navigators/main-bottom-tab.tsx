@@ -1,3 +1,6 @@
+import {useTranslation} from 'react-i18next';
+import Svg, {Path} from 'react-native-svg';
+import {colors, spacing} from '../constants/style/tokens';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 
 import {
@@ -13,14 +16,52 @@ import TaskScreen from '../screens/main-bottom-tab/task-screen';
 import CalendarScreen from '../screens/main-bottom-tab/calendar-screen';
 
 const Tab = createBottomTabNavigator<MainBottomTabParams>();
+const icons: Record<keyof MainBottomTabParams, string> = {
+  HomeScreen: 'M3 10l9-7 9 7v11h-6v-7H9v7H3z',
+  MemberScreen:
+    'M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2 M10 11a4 4 0 100-8 4 4 0 000 8 M20 21v-2a4 4 0 00-3-4',
+  VisitationScreen:
+    'M20.8 8.6c0 4.2-8.8 10.4-8.8 10.4S3.2 12.8 3.2 8.6a4.6 4.6 0 018.8-1.9 4.6 4.6 0 018.8 1.9z',
+  AttendanceScreen: 'M5 3h14v18H5z M8 12l3 3 5-6',
+  EducationScreen: 'M3 5h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 7v15',
+  TaskScreen: 'M5 3h14v18H5z M8 8l1 1 2-2 M8 14l1 1 2-2 M13 8h3 M13 14h3',
+  CalendarScreen: 'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18',
+};
 
 type MainBottomTabProps = {};
 
 const MainBottomTab = ({}: MainBottomTabProps) => {
+  const {t} = useTranslation();
   return (
     <Tab.Navigator
       initialRouteName={MAIN_BOTTOM_TAB.MEMBER.NAME}
-      screenOptions={{headerShown: false}}>
+      screenOptions={({route}) => ({
+        headerShown: false,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarHideOnKeyboard: true,
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          paddingTop: spacing.xs,
+        },
+        tabBarLabelStyle: {fontSize: 10, fontWeight: '600'},
+        tabBarLabel: t(`navigation.${route.name}`),
+        // React Navigation invokes this render prop with icon measurements.
+        // eslint-disable-next-line react/no-unstable-nested-components
+        tabBarIcon: ({color, size}) => (
+          <Svg width={size} height={size} viewBox="0 0 24 24">
+            <Path
+              d={icons[route.name]}
+              stroke={color}
+              fill="none"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </Svg>
+        ),
+      })}>
       <Tab.Screen name={MAIN_BOTTOM_TAB.HOME.NAME} component={HomeScreen} />
       <Tab.Screen name={MAIN_BOTTOM_TAB.MEMBER.NAME} component={MemberScreen} />
       <Tab.Screen
