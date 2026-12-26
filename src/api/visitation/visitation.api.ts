@@ -35,6 +35,9 @@ export class VisitationApi {
     title?: string;
     status?: string;
     orderDirection?: string;
+    inChargeId?: string;
+    fromStartDate?: string;
+    toStartDate?: string;
   }): Promise<AxiosResponse> => {
     const {
       churchId,
@@ -43,8 +46,20 @@ export class VisitationApi {
       title,
       status,
       orderDirection = 'DESC',
+      inChargeId,
+      fromStartDate,
+      toStartDate,
     } = params;
-    const query = buildQuery({page, take, title, status, orderDirection});
+    const query = buildQuery({
+      page,
+      take,
+      title,
+      status,
+      orderDirection,
+      inChargeId,
+      fromStartDate,
+      toStartDate,
+    });
     const url = `${this._url}/churches/${churchId}/visitations?${query}`;
 
     try {
@@ -121,6 +136,22 @@ export class VisitationApi {
     } catch (e) {
       return throwCustom(e);
     }
+  };
+
+  public updateReceivers = async (params: {
+    churchId: number;
+    visitationId: string;
+    receiverIds: string[];
+    remove?: boolean;
+  }) => {
+    const {churchId, visitationId, receiverIds, remove} = params;
+    if (receiverIds.length === 0) return;
+    return authorizeAxios.patch(
+      `${this._url}/churches/${churchId}/visitations/${visitationId}/${
+        remove ? 'delete-receivers' : 'add-receivers'
+      }`,
+      {receiverIds},
+    );
   };
 
   /** 심방 삭제 */

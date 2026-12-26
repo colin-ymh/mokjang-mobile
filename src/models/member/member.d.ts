@@ -20,6 +20,13 @@ export type Member = {
   gender?: string; // 'male' | 'female' 등 백엔드 값
   birth?: string;
   isLunar?: boolean;
+  registeredAt?: string;
+  baptism?: string;
+  marriage?: string;
+  detailMarriage?: string;
+  homePhone?: string;
+  previousChurch?: string;
+  vehicleNumber?: string[];
 
   groupId?: string;
   group?: MemberGroup | null;
@@ -52,4 +59,14 @@ export type CreateMemberBody = {
   gender?: string;
   birth?: string;
   isLunar?: boolean;
+  occupation?: string;
+  school?: string;
+  address?: string;
+  detailAddress?: string;
+  registeredAt?: string;
+  marriage?: string;
+  detailMarriage?: string;
+  baptism?: string;
+  homePhone?: string;
+  previousChurch?: string;
 };

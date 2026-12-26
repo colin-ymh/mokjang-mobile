@@ -1,9 +1,10 @@
 import axios from 'axios';
-import {TEST_SERVER_URL} from '../constants/env';
+import {IS_PRODUCTION, SERVER_URL, TEST_SERVER_URL} from '../constants/env';
+const API_URL = IS_PRODUCTION ? SERVER_URL : TEST_SERVER_URL;
 import CookieManager from '@react-native-cookies/cookies';
 
 const authorizeAxios = axios.create({
-  baseURL: TEST_SERVER_URL,
+  baseURL: API_URL,
   withCredentials: true, // ✅ 쿠키 자동 포함
 });
 
@@ -22,69 +23,40 @@ export async function setAuthorizationToken({
   try {
     // ✅ Access Token 저장
     if (accessToken) {
-      await CookieManager.set(TEST_SERVER_URL, {
+      await CookieManager.set(API_URL, {
         name: 'MJAT',
         value: accessToken,
         path: '/',
-        secure: false, // HTTPS 환경이면 true
+        secure: API_URL.startsWith('https:'),
         httpOnly: false, // 클라이언트에서 접근 가능
       });
     }
 
     // ✅ Refresh Token 저장
     if (refreshToken) {
-      await CookieManager.set(TEST_SERVER_URL, {
+      await CookieManager.set(API_URL, {
         name: 'MJRT',
         value: refreshToken,
         path: '/',
-        secure: false,
+        secure: API_URL.startsWith('https:'),
         httpOnly: true, // 보안 강화를 위해 true
       });
     }
 
     // ✅ Temporal Token 저장
     if (temporalToken) {
-      await CookieManager.set(TEST_SERVER_URL, {
+      await CookieManager.set(API_URL, {
         name: 'MJTT',
         value: temporalToken,
         path: '/',
-        secure: false,
+        secure: API_URL.startsWith('https:'),
         httpOnly: false, // 필요에 따라 true로 설정 가능
       });
     }
-
-    // ✅ 쿠키 저장 후 확인
-    const cookies = await CookieManager.get(TEST_SERVER_URL);
-    console.log('✅ Stored Cookies:', cookies);
   } catch (error) {
-    console.error('❌ Error storing token in cookies:', error);
+    throw error;
   }
 }
-
-/**
- * ✅ Axios 요청 인터셉터: 쿠키 자동 포함
- */
-authorizeAxios.interceptors.request.use(
-  async config => {
-    try {
-      const cookies = await CookieManager.get(TEST_SERVER_URL);
-      const accessToken = cookies.MJAT?.value;
-      const temporalToken = cookies.MJTT?.value;
-
-      if (accessToken && config.headers) {
-        console.log('✅ Cookie-based Authentication:', accessToken);
-      } else if (temporalToken && config.headers) {
-        console.log('✅ Cookie-based Temporal Auth:', temporalToken);
-      } else {
-        console.log('❌ No Access Token found in cookies');
-      }
-    } catch (error) {
-      console.error('❌ Error retrieving token from cookies:', error);
-    }
-    return config;
-  },
-  error => Promise.reject(error),
-);
 
 /**
  * ✅ Axios 응답 인터셉터: Access Token 만료 시 Refresh Token을 사용하여 재발급
@@ -98,12 +70,14 @@ authorizeAxios.interceptors.response.use(
     if (
       error.response?.status === 401 &&
       originalRequest &&
-      !originalRequest._retry
+      !originalRequest._retry &&
+      !String(originalRequest.url ?? '').includes('/auth/verification/') &&
+      !String(originalRequest.url ?? '').endsWith('/auth/sign-in')
     ) {
       originalRequest._retry = true;
 
       try {
-        const cookies = await CookieManager.get(TEST_SERVER_URL);
+        const cookies = await CookieManager.get(API_URL);
         const refreshToken = cookies.MJRT?.value;
         if (!refreshToken) {
           await CookieManager.clearAll();
@@ -112,7 +86,7 @@ authorizeAxios.interceptors.response.use(
 
         // rotate 성공 시 응답 Set-Cookie로 새 MJAT가 네이티브 쿠키에 자동 반영됨.
         const refreshResponse = await axios.post(
-          `${TEST_SERVER_URL}/auth/token/rotate`,
+          `${API_URL}/auth/token/rotate`,
           {},
           {withCredentials: true},
         );

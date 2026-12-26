@@ -27,10 +27,22 @@ export type MainBottomTabParams = {
 
 export const ATTENDANCE_STACK = {
   WORSHIP_LIST: {NAME: 'WorshipListScreen', TITLE: '예배 목록'},
+  OVERVIEW: {NAME: 'AttendanceOverviewScreen', TITLE: '예배출석'},
   ROSTER: {NAME: 'RosterScreen', TITLE: '출석 체크'},
 } as const;
 
 export type AttendanceStackParams = {
   [ATTENDANCE_STACK.WORSHIP_LIST.NAME]: undefined;
-  [ATTENDANCE_STACK.ROSTER.NAME]: {worshipId: string; worshipTitle: string};
+  [ATTENDANCE_STACK.OVERVIEW.NAME]: {
+    worshipId: string;
+    worshipTitle: string;
+    worshipDay: number;
+    repeatPeriod?: number;
+  };
+  [ATTENDANCE_STACK.ROSTER.NAME]: {
+    worshipId: string;
+    worshipTitle: string;
+    worshipDay: number;
+    sessionDate?: string;
+  };
 };

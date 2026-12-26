@@ -33,9 +33,48 @@ export class MemberApi {
     limit?: number;
     cursor?: string;
     search?: string;
+    groupId?: string;
+    sortDirection?: 'ASC' | 'DESC';
+    officerIds?: string;
+    marriageStatuses?: string;
+    baptismStatuses?: string;
+    birthFrom?: string;
+    birthTo?: string;
+    registeredFrom?: string;
+    registeredTo?: string;
   }): Promise<AxiosResponse> => {
-    const {churchId, limit = 30, cursor, search} = params;
-    const query = buildQuery({limit, cursor, search});
+    const {
+      churchId,
+      limit = 30,
+      cursor,
+      search,
+      groupId,
+      sortDirection = 'ASC',
+      officerIds,
+      marriageStatuses,
+      baptismStatuses,
+      birthFrom,
+      birthTo,
+      registeredFrom,
+      registeredTo,
+    } = params;
+    const query =
+      buildQuery({
+        limit,
+        cursor,
+        search,
+        groupId,
+        sortBy: 'name',
+        officerIds,
+        marriageStatuses,
+        baptismStatuses,
+        birthFrom,
+        birthTo,
+        registeredFrom,
+        registeredTo,
+        sortDirection,
+      }) +
+      '&displayColumns=group&displayColumns=officer&displayColumns=mobilePhone&displayColumns=gender&displayColumns=birth';
     const url = `${this._url}/churches/${churchId}/members/v2?${query}`;
 
     try {

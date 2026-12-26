@@ -33,9 +33,23 @@ export class WorshipAttendancesApi {
     sessionId: string;
     limit?: number;
     cursor?: string;
+    groupId?: string;
   }): Promise<AxiosResponse> => {
-    const {churchId, worshipId, sessionId, limit = 30, cursor} = params;
-    const query = buildQuery({limit, cursor});
+    const {
+      churchId,
+      worshipId,
+      sessionId,
+      limit = 30,
+      cursor,
+      groupId,
+    } = params;
+    const query = buildQuery({
+      limit,
+      cursor,
+      groupId,
+      sortBy: 'groupName',
+      sortDirection: 'ASC',
+    });
     const url = `${this._url}/churches/${churchId}/worships/${worshipId}/sessions/${sessionId}/attendances/v2?${query}`;
     try {
       return await authorizeAxios.get(url);

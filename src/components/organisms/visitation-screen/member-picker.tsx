@@ -2,13 +2,13 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
-  SafeAreaView,
   StyleSheet,
   TextInput,
   View,
 } from 'react-native';
+import SafeAreaModal from '../../atoms/common/layout/safe-area-modal';
+import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {MemberApi} from '../../../api/member/member.api';
 import {Member} from '../../../models/member/member';
@@ -96,7 +96,7 @@ const MemberPicker = ({
   const onSubmitSearch = () => load({reset: true, searchText: search});
 
   return (
-    <Modal
+    <SafeAreaModal
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
@@ -171,7 +171,7 @@ const MemberPicker = ({
           }
         />
       </SafeAreaView>
-    </Modal>
+    </SafeAreaModal>
   );
 };
 

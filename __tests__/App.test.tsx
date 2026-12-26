@@ -8,6 +8,21 @@ import App from '../App';
 import CheckButton from '../src/components/atoms/common/button/check-button';
 
 jest.mock('react-native-config', () => ({}));
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPlayServices: jest.fn(),
+    signIn: jest.fn(),
+  },
+}));
+jest.mock('@react-native-seoul/kakao-login', () => ({
+  getProfile: jest.fn(),
+  loginWithKakaoAccount: jest.fn(),
+}));
+jest.mock('@react-native-seoul/naver-login', () => ({
+  __esModule: true,
+  default: {initialize: jest.fn(), login: jest.fn(), getProfile: jest.fn()},
+}));
 jest.mock('@dr.pogodin/react-native-webview', () => 'WebView');
 jest.mock('@react-native-cookies/cookies', () => ({
   set: jest.fn(),

@@ -1,5 +1,6 @@
 import {AxiosResponse} from 'axios';
 import authorizeAxios from '../authorize-axios';
+import {OAUTH_PROVIDER} from '../../constants/common';
 import {CustomError} from '../error/error';
 import {IS_PRODUCTION, SERVER_URL, TEST_SERVER_URL} from '../../constants/env';
 
@@ -122,8 +123,16 @@ export class AuthApi {
       return await authorizeAxios.post(url.toString(), body);
     } catch (serverError: any) {
       if (serverError.response) {
-        const {message, error, statusCode} = serverError.response.data;
-        throw new CustomError(message, error, statusCode);
+        const {data, status} = serverError.response;
+        const message =
+          typeof data?.message === 'string'
+            ? data.message
+            : `인증번호 요청 실패 (HTTP ${status})`;
+        throw new CustomError(
+          message,
+          status,
+          typeof data?.error === 'string' ? data.error : undefined,
+        );
       } else {
         throw new CustomError(
           '알 수 없는 에러가 발생했습니다',
@@ -191,7 +200,7 @@ export class AuthApi {
    * @returns {Promise<AxiosResponse>} 기존유저: {accessToken, refreshToken} / 신규: {temporal}
    */
   public getMobileAuth = async (body: {
-    provider: string;
+    provider: OAUTH_PROVIDER;
     providerId: string;
   }): Promise<AxiosResponse> => {
     const url = new URL('/auth/mobile-login', this._url);

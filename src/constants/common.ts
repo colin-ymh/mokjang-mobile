@@ -1,9 +1,9 @@
 export const BLANK = '';
 
 export enum OAUTH_PROVIDER {
-  KAKAO = 'Kakao',
-  GOOGLE = 'Google',
-  NAVER = 'Naver',
+  KAKAO = 'kakao',
+  GOOGLE = 'google',
+  NAVER = 'naver',
 }
 
 export enum LOCALE {

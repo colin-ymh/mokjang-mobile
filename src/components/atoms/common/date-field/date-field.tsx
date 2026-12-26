@@ -22,12 +22,14 @@ type DateFieldProps = {
   mode: 'date' | 'time';
   onChange: (date: Date) => void;
   disabled?: boolean;
+  maximumDate?: Date;
 };
 export default function DateField({
   value,
   mode,
   onChange,
   disabled = false,
+  maximumDate,
 }: DateFieldProps) {
   const {t} = useTranslation();
   const [open, setOpen] = useState(false);
@@ -67,6 +69,7 @@ export default function DateField({
           <DateTimePicker
             value={draft}
             mode={mode}
+            maximumDate={maximumDate}
             display="spinner"
             onValueChange={handleChange}
             onDismiss={() => setOpen(false)}
@@ -84,6 +87,7 @@ export default function DateField({
           <DateTimePicker
             value={value}
             mode={mode}
+            maximumDate={maximumDate}
             display="default"
             onValueChange={handleChange}
             onDismiss={() => setOpen(false)}

@@ -1,3 +1,11 @@
+import {Pressable, Text} from 'react-native';
+import {useNavigation} from '@react-navigation/native';
+import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {useDispatch} from 'react-redux';
+import {isDemoActive, stopDemo} from '../api/demo-api';
+import {setUser} from '../redux/reducers/user-reducer';
+import {DEFAULT_USER} from '../constants/default/default';
+import {AUTH_STACK, AuthStackParams} from '../constants/navigator/navigator';
 import {useTranslation} from 'react-i18next';
 import Svg, {Path} from 'react-native-svg';
 import {colors, spacing} from '../constants/style/tokens';
@@ -32,11 +40,30 @@ type MainBottomTabProps = {};
 
 const MainBottomTab = ({}: MainBottomTabProps) => {
   const {t} = useTranslation();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<AuthStackParams>>();
+  const dispatch = useDispatch();
+  const demo = __DEV__ && isDemoActive();
+  const exitDemo = () => {
+    stopDemo();
+    dispatch(setUser(DEFAULT_USER));
+    navigation.reset({index: 0, routes: [{name: AUTH_STACK.LOGIN.NAME}]});
+  };
   return (
     <Tab.Navigator
       initialRouteName={MAIN_BOTTOM_TAB.MEMBER.NAME}
       screenOptions={({route}) => ({
-        headerShown: false,
+        headerShown: demo,
+        headerTitle: '가상 데이터 · 개발 검증',
+        // eslint-disable-next-line react/no-unstable-nested-components
+        headerRight: () => (
+          <Pressable
+            accessibilityRole="button"
+            onPress={exitDemo}
+            style={{padding: spacing.md}}>
+            <Text style={{color: colors.primary}}>종료</Text>
+          </Pressable>
+        ),
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarHideOnKeyboard: true,
@@ -62,24 +89,34 @@ const MainBottomTab = ({}: MainBottomTabProps) => {
           </Svg>
         ),
       })}>
-      <Tab.Screen name={MAIN_BOTTOM_TAB.HOME.NAME} component={HomeScreen} />
-      <Tab.Screen name={MAIN_BOTTOM_TAB.MEMBER.NAME} component={MemberScreen} />
       <Tab.Screen
-        name={MAIN_BOTTOM_TAB.VISITATION.NAME}
-        component={VisitationScreen}
+        name={MAIN_BOTTOM_TAB.HOME.NAME}
+        component={HomeScreen}
+        options={{tabBarItemStyle: {display: 'none'}}}
       />
+      <Tab.Screen name={MAIN_BOTTOM_TAB.MEMBER.NAME} component={MemberScreen} />
       <Tab.Screen
         name={MAIN_BOTTOM_TAB.ATTENDANCE.NAME}
         component={AttendanceScreen}
       />
       <Tab.Screen
+        name={MAIN_BOTTOM_TAB.VISITATION.NAME}
+        component={VisitationScreen}
+      />
+      <Tab.Screen
         name={MAIN_BOTTOM_TAB.EDUCATION.NAME}
         component={EducationScreen}
+        options={{tabBarItemStyle: {display: 'none'}}}
       />
-      <Tab.Screen name={MAIN_BOTTOM_TAB.TASK.NAME} component={TaskScreen} />
+      <Tab.Screen
+        name={MAIN_BOTTOM_TAB.TASK.NAME}
+        component={TaskScreen}
+        options={{tabBarItemStyle: {display: 'none'}}}
+      />
       <Tab.Screen
         name={MAIN_BOTTOM_TAB.CALENDAR.NAME}
         component={CalendarScreen}
+        options={{tabBarItemStyle: {display: 'none'}}}
       />
     </Tab.Navigator>
   );

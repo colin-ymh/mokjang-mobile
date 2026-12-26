@@ -1,4 +1,5 @@
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
+import {Platform} from 'react-native';
 import {useDispatch} from 'react-redux';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import Config from 'react-native-config';
@@ -13,7 +14,7 @@ import NaverLogin from '@react-native-seoul/naver-login';
 import {setAuthorizationToken} from '../../../api/authorize-axios';
 import {setUser} from '../../../redux/reducers/user-reducer';
 
-import {AuthApi} from '../../../api/auth/auth.api';
+import {AUTH, AuthApi} from '../../../api/auth/auth.api';
 import {UserApi} from '../../../api/user/user.api';
 
 import {
@@ -22,26 +23,24 @@ import {
 } from '../../../constants/navigator/navigator';
 import {OAUTH_PROVIDER} from '../../../constants/common';
 import {setProvider, setProviderId} from '../../../redux/reducers/auth-reducer';
-import OauthListView from './oauth-list.view';
+import LoginView from './login.view';
+import {showErrorAlert} from '../../../utils/error-handler';
 
 type OauthListProps = NativeStackScreenProps<
   AuthStackParams,
   typeof AUTH_STACK.LOGIN.NAME
 >;
 
-const OauthList = ({navigation}: OauthListProps) => {
+const OauthList = ({navigation}: Pick<OauthListProps, 'navigation'>) => {
   const dispatch = useDispatch();
+  const busy = useRef(false);
   const authApi = new AuthApi(false);
   const userApi = new UserApi(false);
 
   // 초기 설정
   useEffect(() => {
-    GoogleSignin.configure({
-      iosClientId: Config.GOOGLE_IOS_CLIENT_ID,
-    });
-
     NaverLogin.initialize({
-      appName: 'mokjang',
+      appName: 'Ekkly',
       consumerKey: Config.NAVER_CONSUMER_KEY ?? '',
       consumerSecret: Config.NAVER_CONSUMER_SECRET ?? '',
       serviceUrlSchemeIOS: 'mokjang',
@@ -50,10 +49,19 @@ const OauthList = ({navigation}: OauthListProps) => {
   }, []);
 
   const onPressOauth = async (provider: OAUTH_PROVIDER) => {
+    if (busy.current) return;
+    busy.current = true;
     try {
       let providerId: string | undefined;
 
       if (provider === OAUTH_PROVIDER.GOOGLE) {
+        if (Platform.OS === 'ios' && !Config.GOOGLE_IOS_CLIENT_ID) {
+          throw new Error('Google 로그인 설정이 완료되지 않았습니다.');
+        }
+        GoogleSignin.configure({
+          iosClientId: Config.GOOGLE_IOS_CLIENT_ID,
+          webClientId: Config.GOOGLE_WEB_CLIENT_ID,
+        });
         await GoogleSignin.hasPlayServices();
         const userInfo = await GoogleSignin.signIn();
         providerId = userInfo.data?.user.id;
@@ -68,6 +76,12 @@ const OauthList = ({navigation}: OauthListProps) => {
             result.successResponse.accessToken,
           );
           providerId = naverProfile.response?.id?.toString();
+        } else if (!result.failureResponse?.isCancel) {
+          throw new Error(
+            result.failureResponse?.lastErrorDescriptionFromNaverSDK ??
+              result.failureResponse?.message ??
+              '네이버 인증에 실패했습니다.',
+          );
         }
       }
 
@@ -95,18 +109,19 @@ const OauthList = ({navigation}: OauthListProps) => {
         navigation.navigate(AUTH_STACK.REGISTER.NAME);
       }
     } catch (error) {
-      console.error('소셜 로그인 실패:', error);
+      showErrorAlert(error, '소셜 로그인 실패');
+    } finally {
+      busy.current = false;
     }
   };
 
-  const props = {
-    onPressOauth,
+  const providers: Record<AUTH, OAUTH_PROVIDER> = {
+    [AUTH.KAKAO]: OAUTH_PROVIDER.KAKAO,
+    [AUTH.GOOGLE]: OAUTH_PROVIDER.GOOGLE,
+    [AUTH.NAVER]: OAUTH_PROVIDER.NAVER,
   };
-
   return (
-    <>
-      <OauthListView {...props} />
-    </>
+    <LoginView onPressItem={provider => onPressOauth(providers[provider])} />
   );
 };
 

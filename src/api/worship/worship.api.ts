@@ -43,6 +43,23 @@ export class WorshipApi {
     }
   };
 
+  public getStatistics = async ({
+    churchId,
+    worshipId,
+    ...params
+  }: {
+    churchId: number;
+    worshipId: string;
+    groupId?: string;
+    from: string;
+    to: string;
+  }) => {
+    const url = `${this._url}/churches/${churchId}/worships/${worshipId}/statistics`;
+    return authorizeAxios.get<{
+      attendanceRate: {period: number};
+    }>(url, {params});
+  };
+
   /** 예배 상세 */
   public getWorship = async (params: {
     churchId: number;

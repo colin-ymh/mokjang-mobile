@@ -1,22 +1,20 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  SafeAreaView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import {ActivityIndicator, FlatList, StyleSheet, View} from 'react-native';
 import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSelector} from 'react-redux';
+import {useTranslation} from 'react-i18next';
+import ScreenLayout, {
+  PageHeader,
+} from '../../atoms/common/layout/screen-layout';
+import {RecordRow} from '../../atoms/common/layout/domain-elements';
+import {colors} from '../../../constants/style/tokens';
 
 import {RootState} from '../../../redux/store';
 import {WorshipApi} from '../../../api/worship/worship.api';
 import {Worship} from '../../../models/worship/worship';
 import {MainText} from '../../atoms/common/text/main-text';
 import {GRAY, MAIN, WHITE} from '../../../constants/style/color';
-import {weekdayLabel} from '../../../constants/worship';
 import {
   ATTENDANCE_STACK,
   AttendanceStackParams,
@@ -26,6 +24,7 @@ import {showErrorAlert} from '../../../utils/error-handler';
 const TAKE = 20;
 
 const WorshipList = () => {
+  const {t} = useTranslation();
   const navigation =
     useNavigation<NativeStackNavigationProp<AttendanceStackParams>>();
   const worshipApi = useMemo(() => new WorshipApi(), []);
@@ -71,34 +70,33 @@ const WorshipList = () => {
   }, [churchId]);
 
   const onPressWorship = (worship: Worship) => {
-    navigation.navigate(ATTENDANCE_STACK.ROSTER.NAME, {
+    navigation.navigate(ATTENDANCE_STACK.OVERVIEW.NAME, {
       worshipId: worship.id,
       worshipTitle: worship.title,
+      worshipDay: worship.worshipDay,
+      repeatPeriod: worship.repeatPeriod,
     });
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <MainText fontSize={22} fontWeight={700} color={GRAY.EXTRA_DARK}>
-          출석
-        </MainText>
-      </View>
+    <ScreenLayout header={<PageHeader title={t('domain.attendance')} />}>
+      <MainText color={colors.muted}>{t('domain.worshipIntro')}</MainText>
 
       <FlatList
         data={worships}
         keyExtractor={item => item.id}
         renderItem={({item}) => (
-          <Pressable
-            style={({pressed}) => [styles.card, pressed && styles.cardPressed]}
-            onPress={() => onPressWorship(item)}>
+          <RecordRow onPress={() => onPressWorship(item)}>
             <MainText fontSize={16} fontWeight={600} color={GRAY.EXTRA_DARK}>
               {item.title}
             </MainText>
+            {item.description && (
+              <MainText color={colors.muted}>{item.description}</MainText>
+            )}
             <MainText fontSize={13} color={GRAY.SEMI_DARK}>
-              {weekdayLabel(item.worshipDay)}
+              {t(`domain.weekdays.${item.worshipDay}`)} · {t('domain.group')}
             </MainText>
-          </Pressable>
+          </RecordRow>
         )}
         onEndReachedThreshold={0.4}
         onEndReached={() => load()}
@@ -115,7 +113,7 @@ const WorshipList = () => {
           ) : null
         }
       />
-    </SafeAreaView>
+    </ScreenLayout>
   );
 };
 

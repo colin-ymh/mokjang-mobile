@@ -20,6 +20,8 @@ export type Visitation = {
   inCharge?: Member | null;
   members: Member[];
   visitationDetails: VisitationDetail[];
+  receiverIds?: string[];
+  reports?: {receiver: Member}[];
 
   createdAt?: string;
   updatedAt?: string;
@@ -35,4 +37,5 @@ export type CreateVisitationBody = {
   endDate: string;
   visitationDetails: Array<{visitationContent: string; visitationPray: string}>;
   memberIds: string[];
+  receiverIds?: string[];
 };

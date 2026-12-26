@@ -1,5 +1,6 @@
 import {ReactNode} from 'react';
-import {Modal, Pressable, StyleSheet, View} from 'react-native';
+import {Pressable, StyleSheet, View} from 'react-native';
+import SafeAreaModal from '../layout/safe-area-modal';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
 import {
@@ -24,7 +25,7 @@ export default function BottomSheet({
 }) {
   const {t} = useTranslation();
   return (
-    <Modal
+    <SafeAreaModal
       visible={visible}
       transparent
       animationType="slide"
@@ -56,7 +57,7 @@ export default function BottomSheet({
           {children}
         </SafeAreaView>
       </View>
-    </Modal>
+    </SafeAreaModal>
   );
 }
 const styles = StyleSheet.create({

@@ -1,238 +1,218 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-
+import {useEffect, useMemo, useState} from 'react';
+import {Alert, View} from 'react-native';
+import SafeAreaModal from '../../atoms/common/layout/safe-area-modal';
+import {useTranslation} from 'react-i18next';
 import {VisitationApi} from '../../../api/visitation/visitation.api';
 import {Visitation} from '../../../models/visitation/visitation';
+import {
+  getDateFromString,
+  getDateStringFromDate,
+  getTimeStringFromDate,
+} from '../../../utils/date';
+import {plainTextFromHtml} from '../../../utils/rich-text';
+import {showErrorAlert} from '../../../utils/error-handler';
+import ScreenLayout, {
+  PageHeader,
+} from '../../atoms/common/layout/screen-layout';
+import {
+  InfoRow,
+  SectionTitle,
+  domainStyles,
+} from '../../atoms/common/layout/domain-elements';
 import {MainText} from '../../atoms/common/text/main-text';
 import Button from '../../atoms/common/button/button';
-import {DESTRUCTIVE, GRAY, MAIN, WHITE} from '../../../constants/style/color';
-import {
-  formatDate,
-  methodLabel,
-  statusColor,
-  statusLabel,
-} from '../../../constants/visitation';
-import {showErrorAlert} from '../../../utils/error-handler';
-
-type VisitationDetailProps = {
-  visible: boolean;
-  churchId?: number;
-  visitationId?: string;
-  onClose: () => void;
-  onDeleted: () => void;
-  onEdit?: (visitation: Visitation) => void;
+import SelectField from '../../atoms/common/input/select-field';
+import ScreenState from '../../atoms/common/state/screen-state';
+const dateTime = (str: string) => {
+  const d = getDateFromString(str);
+  return d ? `${getDateStringFromDate(d)} ${getTimeStringFromDate(d)}` : '—';
 };
-
-const Row = ({label, value}: {label: string; value?: string}) => (
-  <View style={styles.row}>
-    <MainText fontSize={13} color={GRAY.SEMI_DARK}>
-      {label}
-    </MainText>
-    <MainText fontSize={15} color={GRAY.EXTRA_DARK}>
-      {value && value.length > 0 ? value : '-'}
-    </MainText>
-  </View>
-);
-
-const VisitationDetail = ({
+export default function VisitationDetail({
   visible,
   churchId,
   visitationId,
   onClose,
   onDeleted,
   onEdit,
-}: VisitationDetailProps) => {
-  const visitationApi = useMemo(() => new VisitationApi(), []);
-  const [visitation, setVisitation] = useState<Visitation | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const load = useCallback(async () => {
-    if (!churchId || !visitationId) return;
-    setLoading(true);
-    try {
-      const res = await visitationApi.getVisitation({churchId, visitationId});
-      setVisitation(res.data?.data ?? res.data);
-    } catch (e) {
-      showErrorAlert(e);
-    } finally {
-      setLoading(false);
-    }
-  }, [churchId, visitationId, visitationApi]);
-
+}: {
+  visible: boolean;
+  churchId?: number;
+  visitationId?: string;
+  onClose: () => void;
+  onDeleted: () => void;
+  onEdit?: (v: Visitation) => void;
+}) {
+  const {t} = useTranslation();
+  const api = useMemo(() => new VisitationApi(), []);
+  const [visit, setVisit] = useState<Visitation | null>(null),
+    [loading, setLoading] = useState(false),
+    [error, setError] = useState(false),
+    [attempt, setAttempt] = useState(0),
+    [saving, setSaving] = useState(false);
   useEffect(() => {
-    if (visible) {
-      load();
-    } else {
-      setVisitation(null);
+    let active = true;
+    if (!visible || !churchId || !visitationId) {
+      setVisit(null);
+      return;
     }
-  }, [visible, load]);
-
-  const sc = statusColor(visitation?.status);
-  const period = visitation
-    ? `${formatDate(visitation.startDate)} ~ ${formatDate(visitation.endDate)}`
-    : '-';
-  const memberNames = visitation?.members?.map(m => m.name).join(', ');
-
-  const onDelete = () => {
-    if (!churchId || !visitationId) return;
-    Alert.alert('심방 삭제', '이 심방을 삭제할까요?', [
-      {text: '취소', style: 'cancel'},
+    setVisit(null);
+    setLoading(true);
+    setError(false);
+    api
+      .getVisitation({churchId, visitationId})
+      .then(r => {
+        if (active) setVisit(r.data.data ?? r.data);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, churchId, visitationId, api, attempt]);
+  const remove = () => {
+    if (!churchId || !visit) return;
+    Alert.alert(t('domain.delete'), visit.title, [
+      {text: t('domain.cancel'), style: 'cancel'},
       {
-        text: '삭제',
+        text: t('domain.delete'),
         style: 'destructive',
         onPress: async () => {
           try {
-            await visitationApi.deleteVisitation({churchId, visitationId});
+            await api.deleteVisitation({churchId, visitationId: visit.id});
             onDeleted();
             onClose();
           } catch (e) {
-            showErrorAlert(e, '삭제 실패');
+            showErrorAlert(e);
           }
         },
       },
     ]);
   };
-
+  const status = async (value: string) => {
+    if (!churchId || !visit || saving) return;
+    setSaving(true);
+    try {
+      await api.editVisitation({
+        churchId,
+        visitationId: visit.id,
+        body: {status: value},
+      });
+      setVisit(prev => (prev ? {...prev, status: value} : prev));
+      onDeleted();
+    } catch (e) {
+      showErrorAlert(e);
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
-    <Modal
+    <SafeAreaModal
       visible={visible}
       animationType="slide"
-      presentationStyle="pageSheet"
       onRequestClose={onClose}>
-      <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <MainText fontSize={16} color={GRAY.SEMI_DARK}>
-              닫기
-            </MainText>
-          </Pressable>
-          <MainText fontSize={17} fontWeight={700} color={GRAY.EXTRA_DARK}>
-            심방 정보
-          </MainText>
-          <View style={{width: 32}} />
-        </View>
-
-        {loading || !visitation ? (
-          <ActivityIndicator style={styles.loading} color={MAIN.DEFAULT} />
-        ) : (
-          <ScrollView contentContainerStyle={styles.body}>
-            <View style={styles.titleRow}>
-              <MainText fontSize={22} fontWeight={700} color={GRAY.EXTRA_DARK}>
-                {visitation.title || '(제목 없음)'}
-              </MainText>
-              <View style={[styles.badge, {backgroundColor: sc.bg}]}>
-                <MainText fontSize={12} color={sc.text}>
-                  {statusLabel(visitation.status)}
-                </MainText>
-              </View>
-            </View>
-
-            <View style={styles.rows}>
-              <Row
-                label="방식"
-                value={methodLabel(visitation.visitationMethod)}
+      <ScreenLayout
+        scroll
+        edges={['top', 'left', 'right', 'bottom']}
+        header={
+          <PageHeader title={t('domain.visitationInfo')} onBack={onClose} />
+        }
+        footer={
+          visit ? (
+            <View style={domainStyles.row}>
+              <Button
+                variant="secondary"
+                width="auto"
+                text={t('domain.delete')}
+                onPress={remove}
               />
-              <Row label="기간" value={period} />
-              <Row label="담당" value={visitation.inCharge?.name} />
-              <Row label="대상" value={memberNames} />
-            </View>
-
-            {visitation.visitationDetails?.length ? (
-              <View style={styles.details}>
-                <MainText
-                  fontSize={15}
-                  fontWeight={700}
-                  color={GRAY.EXTRA_DARK}>
-                  심방 내용
-                </MainText>
-                {visitation.visitationDetails.map((d, i) => (
-                  <View key={d.id ?? i} style={styles.detailCard}>
-                    {d.member?.name ? (
-                      <MainText
-                        fontSize={14}
-                        fontWeight={600}
-                        color={GRAY.DARK}>
-                        {d.member.name}
-                      </MainText>
-                    ) : null}
-                    <Row label="내용" value={d.visitationContent} />
-                    <Row label="기도" value={d.visitationPray} />
-                  </View>
-                ))}
+              <View style={domainStyles.cell}>
+                <Button
+                  text={t('domain.edit')}
+                  onPress={() => onEdit?.(visit)}
+                />
               </View>
-            ) : null}
-          </ScrollView>
-        )}
-
-        <View style={styles.footer}>
-          <Button
-            text="삭제"
-            width={'auto'}
-            height={44}
-            backgroundColor={WHITE}
-            color={DESTRUCTIVE.DEFAULT}
-            borderColor={GRAY.LIGHT}
-            onPress={onDelete}
-          />
-          <Button
-            text="수정"
-            width={'auto'}
-            height={44}
-            onPress={() => visitation && onEdit?.(visitation)}
-          />
-        </View>
-      </SafeAreaView>
-    </Modal>
+            </View>
+          ) : undefined
+        }>
+        {loading ? (
+          <ScreenState kind="loading" />
+        ) : error ? (
+          <ScreenState kind="error" onRetry={() => setAttempt(v => v + 1)} />
+        ) : visit ? (
+          <>
+            <MainText fontSize={24} fontWeight={700}>
+              {visit.title}
+            </MainText>
+            <SelectField
+              label={t('domain.status')}
+              disabled={saving}
+              value={visit.status}
+              options={Array.from(
+                new Set([
+                  'reserve',
+                  'inProgress',
+                  'done',
+                  'pending',
+                  'canceled',
+                  visit.status,
+                ]),
+              ).map(value => ({
+                value,
+                label: t(`domain.statuses.${value}`, {defaultValue: value}),
+              }))}
+              onChange={status}
+            />
+            <InfoRow
+              label={t('domain.method')}
+              value={t(`domain.methods.${visit.visitationMethod}`, {
+                defaultValue: visit.visitationMethod,
+              })}
+            />
+            <InfoRow
+              label={t('domain.period')}
+              value={`${dateTime(visit.startDate)} – ${dateTime(
+                visit.endDate,
+              )}`}
+            />
+            <InfoRow
+              label={t('domain.assignee')}
+              value={visit.inCharge?.name}
+            />
+            <InfoRow
+              label={t('domain.visitedMembers')}
+              value={visit.members?.map(m => m.name).join(' · ')}
+            />
+            <InfoRow
+              label={t('domain.receivers')}
+              value={visit.reports?.map(r => r.receiver.name).join(' · ')}
+            />
+            <View style={[domainStyles.section, domainStyles.divider]}>
+              <SectionTitle>{t('domain.content')}</SectionTitle>
+              {(visit.visitationDetails ?? []).map((d, i) => (
+                <InfoRow
+                  key={d.id || i}
+                  label={d.member?.name || t('domain.content')}
+                  value={plainTextFromHtml(d.visitationContent || '')}
+                />
+              ))}
+            </View>
+            <View style={[domainStyles.section, domainStyles.divider]}>
+              <SectionTitle>{t('domain.prayer')}</SectionTitle>
+              {(visit.visitationDetails ?? []).map((d, i) => (
+                <InfoRow
+                  key={d.id || i}
+                  label={d.member?.name || t('domain.prayer')}
+                  value={plainTextFromHtml(d.visitationPray || '')}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+      </ScreenLayout>
+    </SafeAreaModal>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: WHITE},
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: GRAY.LIGHT,
-  },
-  loading: {marginTop: 60},
-  body: {padding: 20, gap: 20},
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  rows: {gap: 16},
-  row: {gap: 4},
-  badge: {paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4},
-  details: {gap: 12},
-  detailCard: {
-    gap: 10,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: GRAY.LIGHT,
-    borderRadius: 8,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 12,
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: GRAY.LIGHT,
-  },
-});
-
-export default VisitationDetail;
+}

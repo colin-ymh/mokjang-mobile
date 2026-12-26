@@ -1,5 +1,14 @@
 import {useEffect, useState} from 'react';
-import {useSelector} from 'react-redux';
+import {useDispatch, useSelector} from 'react-redux';
+import {useNavigation} from '@react-navigation/native';
+import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {UserApi} from '../../../api/user/user.api';
+import {setAuthorizationToken} from '../../../api/authorize-axios';
+import {setUser} from '../../../redux/reducers/user-reducer';
+import {
+  AUTH_STACK,
+  AuthStackParams,
+} from '../../../constants/navigator/navigator';
 
 import Loading from '../../atoms/common/loading/loading';
 import ToastPopup from '../../atoms/common/popup/toast-popup';
@@ -10,10 +19,14 @@ import RequestVerifyView from './request-verify.view';
 import {BLANK} from '../../../constants/common';
 import {getFormattedMobilePhone, getFormattedName} from '../../../utils/format';
 import {DESTRUCTIVE} from '../../../constants/style/color';
+import {showErrorAlert} from '../../../utils/error-handler';
 import {RootState} from '../../../redux/store';
 
 const RequestVerify = () => {
-  const {provider} = useSelector((state: RootState) => state.auth);
+  const dispatch = useDispatch();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<AuthStackParams>>();
+  const {provider, providerId} = useSelector((state: RootState) => state.auth);
 
   const authApi = new AuthApi(false);
 
@@ -62,13 +75,12 @@ const RequestVerify = () => {
         },
       );
 
-      if (response.status === 201) {
-        setSecond(1800);
+      if (response.status >= 200 && response.status < 300) {
+        setSecond(300);
         setIsRequested(true);
       }
     } catch (error: any) {
-      setErrorText(error.response.data.message);
-      setIsErrorShown(true);
+      showErrorAlert(error, '인증번호 요청 실패');
     }
   };
 
@@ -83,7 +95,7 @@ const RequestVerify = () => {
     } catch (error: any) {
       setIsVerified(false);
       setIsErrorShown(true);
-      setErrorText(error.response.data.message);
+      setErrorText(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -93,32 +105,30 @@ const RequestVerify = () => {
 
   // 회원 가입 완료 버튼 이벤트
   const onPressDone = async () => {
+    if (!isVerified || !isConsent || !provider || !providerId) return;
     setIsLoading(true);
     try {
       const response = await authApi.getSignIn({
-        privacyPolicyAgreed: isVerified,
+        privacyPolicyAgreed: isConsent,
       });
 
-      if (response.status === 201 && provider) {
-        // 로컬에 저장해둔 provider, providerId 재활용
-        // const serverResponse = await authApi.getMobileAuth({
-        //   provider,
-        //   providerId,
-        // });
-        //
-        // if (serverResponse.data.accessToken) {
-        //   await setAuthorizationToken({
-        //     accessToken: serverResponse.data.accessToken,
-        //     refreshToken: serverResponse.data.refreshToken,
-        //   });
-        //
-        //   // 로컬에 사용자 정보 저장
-        //   const userResponse = await userApi.getUser();
-        //   if (userResponse.data) {
-        //     dispatch(setUser(userResponse.data));
-        //     navigation.navigate(AUTH_STACK.APP.NAME);
-        //   }
-        // }
+      if (response.status === 201) {
+        const login = await authApi.getMobileAuth({provider, providerId});
+        if (!login.data.accessToken) {
+          throw new Error(
+            '가입 후 로그인에 실패했습니다. 다시 로그인해 주세요.',
+          );
+        }
+        await setAuthorizationToken({
+          accessToken: login.data.accessToken,
+          refreshToken: login.data.refreshToken,
+        });
+        const userResponse = await new UserApi(false).getUser();
+        dispatch(setUser(userResponse.data?.data ?? userResponse.data));
+        navigation.reset({
+          index: 0,
+          routes: [{name: AUTH_STACK.MAIN_BOTTOM_TAB.NAME}],
+        });
       }
     } catch (error) {
       setThrownError(error instanceof Error ? error : new Error(String(error)));

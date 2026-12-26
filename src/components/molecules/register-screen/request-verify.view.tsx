@@ -78,7 +78,12 @@ const RequestVerifyView = ({
           width={60}
           height={40}
           text={t('request')}
-          disabled={!getIsWellFormedMobilePhone(mobilePhone) || isRequested}
+          disabled={
+            !name.trim() ||
+            !getIsWellFormedMobilePhone(mobilePhone) ||
+            isRequested ||
+            isVerified
+          }
           onPress={onPressRequest}
         />
       </View>
@@ -99,7 +104,7 @@ const RequestVerifyView = ({
           width={60}
           height={40}
           text={t('verify')}
-          disabled={verifyNumber.length !== 6 || isVerified}
+          disabled={!isRequested || verifyNumber.length !== 6 || isVerified}
           onPress={onPressVerify}
         />
       </View>
@@ -123,7 +128,7 @@ const RequestVerifyView = ({
         onPress={onPressDone}
         height={40}
         text={t('button.register')}
-        disabled={!isConsent && !isRequested && !isVerified}
+        disabled={!isConsent || !isVerified}
       />
     </View>
   );
