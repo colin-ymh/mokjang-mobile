@@ -58,6 +58,23 @@ export class WorshipAttendancesApi {
     }
   };
 
+  public refreshWorshipAttendances = async ({
+    churchId,
+    worshipId,
+    sessionId,
+  }: {
+    churchId: number;
+    worshipId: string;
+    sessionId: string;
+  }): Promise<AxiosResponse> => {
+    const url = `${this._url}/churches/${churchId}/worships/${worshipId}/sessions/${sessionId}/attendances/refresh`;
+    try {
+      return await authorizeAxios.post(url);
+    } catch (e) {
+      return throwCustom(e);
+    }
+  };
+
   /** 출석 상태/메모 수정 (토글마다 즉시 호출) */
   public editWorshipAttendance = async (params: {
     churchId: number;

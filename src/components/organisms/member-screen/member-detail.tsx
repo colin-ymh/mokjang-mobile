@@ -1,5 +1,8 @@
+import {useAppToast} from '../../atoms/common/popup/app-toast';
+import {getMemberDisplayName} from '../../../utils/member-display-name';
+import MemberEdit from './member-edit';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Alert, Linking, View} from 'react-native';
+import {Alert, View} from 'react-native';
 import SafeAreaModal from '../../atoms/common/layout/safe-area-modal';
 import {useTranslation} from 'react-i18next';
 import {MemberApi} from '../../../api/member/member.api';
@@ -23,9 +26,11 @@ import {
 } from '../../../api/member/member-related.api';
 import {getDateFromString, getDateStringFromDate} from '../../../utils/date';
 import {showErrorAlert} from '../../../utils/error-handler';
-import ScreenLayout, {
-  PageHeader,
-} from '../../atoms/common/layout/screen-layout';
+import ScreenLayout from '../../atoms/common/layout/screen-layout';
+import {v2SectionStyles} from '../../atoms/common/layout/v2-section';
+import V2IconButton, {
+  v2ActionStyles,
+} from '../../atoms/common/button/v2-icon-button';
 import {
   Avatar,
   InfoRow,
@@ -37,9 +42,17 @@ import {MainText} from '../../atoms/common/text/main-text';
 import Button from '../../atoms/common/button/button';
 import SectionTabs from '../../atoms/common/tabs/section-tabs';
 import SelectField from '../../atoms/common/input/select-field';
+import {
+  Skeleton,
+  SkeletonBlock,
+  SkeletonRows,
+} from '../../atoms/common/state/skeleton';
 import ScreenState from '../../atoms/common/state/screen-state';
+import MemberProfileCard, {
+  MemberProfileSkeleton,
+} from '../../molecules/member/member-profile-card';
 import MemberPicker from '../visitation-screen/member-picker';
-import {colors} from '../../../constants/style/tokens';
+import {colors, control} from '../../../constants/style/tokens';
 type Tab = 'info' | 'family' | 'attendance' | 'visitation' | 'history';
 const date = (value?: string) =>
   getDateStringFromDate(getDateFromString(value || ''));
@@ -49,21 +62,27 @@ export default function MemberDetail({
   memberId,
   onClose,
   onDeleted,
-  onEdit,
+  onUpdated,
+  onPreview,
 }: {
   visible: boolean;
   churchId?: number;
   memberId?: string;
   onClose: () => void;
   onDeleted: () => void;
-  onEdit?: (member: Member) => void;
+  onUpdated: () => void;
+  onPreview?: (member: Member) => void;
 }) {
   const {t} = useTranslation();
+  const showToast = useAppToast();
+  const [editing, setEditing] = useState(false);
   const api = useMemo(() => new MemberApi(), []);
   const [member, setMember] = useState<Member | null>(null),
     [currentId, setCurrentId] = useState(memberId),
     [tab, setTab] = useState<Tab>('info'),
-    [profileLoading, setProfileLoading] = useState(false),
+    [profileLoading, setProfileLoading] = useState(
+      Boolean(visible && churchId && memberId),
+    ),
     [profileError, setProfileError] = useState(false),
     [profileAttempt, setProfileAttempt] = useState(0);
   const [records, setRecords] = useState<RelatedRecord[]>([]),
@@ -73,6 +92,7 @@ export default function MemberDetail({
     [attempt, setAttempt] = useState(0),
     [kind, setKind] = useState<HistoryKind>('groups'),
     [worships, setWorships] = useState<Worship[]>([]),
+    [worshipsLoading, setWorshipsLoading] = useState(false),
     [worshipId, setWorshipId] = useState<string>(),
     [familyPicker, setFamilyPicker] = useState(false),
     [saving, setSaving] = useState(false);
@@ -87,12 +107,13 @@ export default function MemberDetail({
     } else {
       setMember(null);
       setCurrentId(undefined);
+      setEditing(false);
     }
   }, [visible, memberId]);
   useEffect(() => {
     let active = true;
     if (!visible || !churchId || !currentId) return;
-    setMember(null);
+    setMember(previous => (previous?.id === currentId ? previous : null));
     setProfileLoading(true);
     setProfileError(false);
     api
@@ -113,6 +134,7 @@ export default function MemberDetail({
   useEffect(() => {
     let active = true;
     if (!visible || !churchId || !currentId || tab !== 'attendance') return;
+    setWorshipsLoading(true);
     getMemberWorshipAvailable(churchId, currentId)
       .then(r => {
         if (active) {
@@ -125,11 +147,15 @@ export default function MemberDetail({
       })
       .catch(() => {
         if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setWorshipsLoading(false);
       });
     return () => {
       active = false;
     };
   }, [visible, churchId, currentId, tab]);
+  const attendanceLoading = tab === 'attendance' && worshipsLoading;
   const load = async (reset: boolean, targetVersion = version.current) => {
     if (
       !churchId ||
@@ -205,6 +231,7 @@ export default function MemberDetail({
         onPress: async () => {
           try {
             await api.deleteMember({churchId, memberId: currentId});
+            showToast(t('toast.deleted'));
             onDeleted();
             onClose();
           } catch (e) {
@@ -225,10 +252,6 @@ export default function MemberDetail({
     } finally {
       setSaving(false);
     }
-  };
-  const phone = member?.mobilePhone?.replace(/[^\d+]/g, '') || '';
-  const contact = (scheme: string) => {
-    if (phone) Linking.openURL(`${scheme}:${phone}`).catch(showErrorAlert);
   };
   const tabs: Tab[] = ['info', 'family', 'attendance', 'visitation', 'history'];
   const relations = [
@@ -252,76 +275,53 @@ export default function MemberDetail({
       animationType="slide"
       onRequestClose={onClose}>
       <ScreenLayout
+        grouped
         scroll
         edges={['top', 'left', 'right', 'bottom']}
-        header={<PageHeader title={t('domain.memberInfo')} onBack={onClose} />}
-        footer={
-          member ? (
-            <View style={domainStyles.row}>
-              <Button
-                width="auto"
-                variant="secondary"
-                text={t('domain.delete')}
-                onPress={confirmDelete}
-              />
-              <View style={domainStyles.cell}>
-                <Button
-                  text={t('domain.edit')}
-                  onPress={() => onEdit?.(member)}
+        floatingHeader={
+          <View pointerEvents="box-none" style={v2ActionStyles.bar}>
+            <V2IconButton
+              icon="back"
+              label={t('common.back')}
+              onPress={onClose}
+            />
+            {member && (
+              <View pointerEvents="box-none" style={v2ActionStyles.group}>
+                <V2IconButton
+                  icon="edit"
+                  label={t('domain.edit')}
+                  disabled={saving}
+                  onPress={() => setEditing(true)}
+                />
+                <V2IconButton
+                  icon="trash"
+                  label={t('domain.delete')}
+                  destructive
+                  disabled={saving}
+                  onPress={confirmDelete}
                 />
               </View>
-            </View>
-          ) : undefined
+            )}
+          </View>
         }>
-        {profileLoading ? (
-          <ScreenState kind="loading" />
-        ) : profileError ? (
+        {profileLoading && !member ? (
+          <Skeleton>
+            <MemberProfileSkeleton />
+            <SkeletonBlock height={control.touch} />
+            <View style={[v2SectionStyles.panel, v2SectionStyles.inset]}>
+              <SkeletonBlock width="28%" />
+              <SkeletonBlock width="62%" height={18} />
+              <SkeletonBlock width="46%" />
+            </View>
+          </Skeleton>
+        ) : profileError && !member ? (
           <ScreenState
             kind="error"
             onRetry={() => setProfileAttempt(v => v + 1)}
           />
         ) : member ? (
           <>
-            <View style={domainStyles.row}>
-              <Avatar uri={member.profileImageUrl} size={64} />
-              <View style={domainStyles.cell}>
-                <MainText fontSize={24} fontWeight={700}>
-                  {member.name}
-                </MainText>
-                <MainText color={colors.muted}>
-                  {[
-                    member.officer?.name,
-                    member.group?.name || t('domain.noGroup'),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </MainText>
-              </View>
-            </View>
-            <View style={domainStyles.row}>
-              {phone ? (
-                <>
-                  <View style={domainStyles.cell}>
-                    <Button
-                      variant="secondary"
-                      text={t('domain.call')}
-                      onPress={() => contact('tel')}
-                    />
-                  </View>
-                  <View style={domainStyles.cell}>
-                    <Button
-                      variant="secondary"
-                      text={t('domain.message')}
-                      onPress={() => contact('sms')}
-                    />
-                  </View>
-                </>
-              ) : (
-                <MainText color={colors.muted}>
-                  {t('domain.noContact')}
-                </MainText>
-              )}
-            </View>
+            <MemberProfileCard member={member} />
             <SectionTabs
               value={tab}
               options={tabs.map(value => ({
@@ -333,15 +333,20 @@ export default function MemberDetail({
             {tab === 'info' ? (
               <>
                 <SectionTitle>{t('domain.basic')}</SectionTitle>
-                <InfoRow label={t('domain.phone')} value={member.mobilePhone} />
-                <InfoRow label={t('domain.birth')} value={date(member.birth)} />
-                <InfoRow
-                  label={t('domain.gender')}
-                  value={
-                    member.gender ? t(`domain.${member.gender}`) : undefined
-                  }
-                />
-                <View style={[domainStyles.section, domainStyles.divider]}>
+                <View style={[v2SectionStyles.panel, v2SectionStyles.inset]}>
+                  <InfoRow
+                    label={t('domain.birth')}
+                    value={date(member.birth)}
+                  />
+                  <InfoRow
+                    label={t('domain.gender')}
+                    value={
+                      member.gender ? t(`domain.${member.gender}`) : undefined
+                    }
+                  />
+                  <InfoRow label={t('domain.address')} value={member.address} />
+                </View>
+                <View style={[v2SectionStyles.panel, v2SectionStyles.inset]}>
                   <SectionTitle>{t('domain.church')}</SectionTitle>
                   <InfoRow
                     label={t('domain.group')}
@@ -356,14 +361,13 @@ export default function MemberDetail({
                     value={date(member.registeredAt)}
                   />
                 </View>
-                <View style={[domainStyles.section, domainStyles.divider]}>
+                <View style={[v2SectionStyles.panel, v2SectionStyles.inset]}>
                   <SectionTitle>{t('domain.personal')}</SectionTitle>
                   <InfoRow
                     label={t('domain.occupation')}
                     value={member.occupation}
                   />
                   <InfoRow label={t('domain.school')} value={member.school} />
-                  <InfoRow label={t('domain.address')} value={member.address} />
                   <InfoRow
                     label={t('domain.detailAddress')}
                     value={member.detailAddress}
@@ -403,6 +407,7 @@ export default function MemberDetail({
                 {tab === 'attendance' && (
                   <SelectField
                     label={t('domain.worship')}
+                    loading={attendanceLoading}
                     value={worshipId}
                     options={worships.map(w => ({value: w.id, label: w.title}))}
                     onChange={setWorshipId}
@@ -422,7 +427,7 @@ export default function MemberDetail({
                             setTab('info');
                           }}>
                           <MainText fontSize={17} fontWeight={600}>
-                            {f.familyMember.name}
+                            {getMemberDisplayName(f.familyMember)}
                           </MainText>
                           <MainText color={colors.muted}>
                             {f.familyMember.group?.name || t('domain.noGroup')}
@@ -546,8 +551,8 @@ export default function MemberDetail({
                     </View>
                   );
                 })}
-                {loading ? (
-                  <ScreenState kind="loading" />
+                {loading || attendanceLoading ? (
+                  <SkeletonRows kind="record" count={records.length ? 2 : 3} />
                 ) : error ? (
                   <ScreenState
                     kind="error"
@@ -580,6 +585,7 @@ export default function MemberDetail({
           visible={familyPicker}
           churchId={churchId}
           mode="single"
+          title={t('domain.family')}
           onClose={() => setFamilyPicker(false)}
           onConfirm={selected => {
             setFamilyPicker(false);
@@ -596,6 +602,20 @@ export default function MemberDetail({
           }}
         />
       </ScreenLayout>
+      <MemberEdit
+        visible={visible && editing}
+        churchId={churchId}
+        member={member}
+        onClose={() => setEditing(false)}
+        onPreview={next => {
+          setMember(current => (current?.id === next.id ? next : current));
+          onPreview?.(next);
+        }}
+        onUpdated={() => {
+          setProfileAttempt(value => value + 1);
+          onUpdated();
+        }}
+      />
     </SafeAreaModal>
   );
 }

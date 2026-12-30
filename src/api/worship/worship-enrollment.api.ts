@@ -27,3 +27,13 @@ export const getWorshipEnrollments = (
     }/churches/${churchId}/worships/${worshipId}/enrollments`,
     {params},
   );
+
+export const refreshWorshipEnrollments = (
+  churchId: number,
+  worshipId: string,
+) =>
+  authorizeAxios.post(
+    `${
+      IS_PRODUCTION ? SERVER_URL : TEST_SERVER_URL
+    }/churches/${churchId}/worships/${worshipId}/enrollments/refresh`,
+  );

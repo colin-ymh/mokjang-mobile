@@ -1,7 +1,8 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Platform} from 'react-native';
 import {useDispatch} from 'react-redux';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useTranslation} from 'react-i18next';
 import Config from 'react-native-config';
 
 import {GoogleSignin} from '@react-native-google-signin/google-signin';
@@ -33,14 +34,16 @@ type OauthListProps = NativeStackScreenProps<
 
 const OauthList = ({navigation}: Pick<OauthListProps, 'navigation'>) => {
   const dispatch = useDispatch();
+  const {t} = useTranslation();
   const busy = useRef(false);
+  const [pending, setPending] = useState<AUTH>();
   const authApi = new AuthApi(false);
   const userApi = new UserApi(false);
 
   // 초기 설정
   useEffect(() => {
     NaverLogin.initialize({
-      appName: 'Ekkly',
+      appName: 'ekkly',
       consumerKey: Config.NAVER_CONSUMER_KEY ?? '',
       consumerSecret: Config.NAVER_CONSUMER_SECRET ?? '',
       serviceUrlSchemeIOS: 'mokjang',
@@ -48,9 +51,11 @@ const OauthList = ({navigation}: Pick<OauthListProps, 'navigation'>) => {
     });
   }, []);
 
-  const onPressOauth = async (provider: OAUTH_PROVIDER) => {
+  const onPressOauth = async (button: AUTH) => {
+    const provider = providers[button];
     if (busy.current) return;
     busy.current = true;
+    setPending(button);
     try {
       let providerId: string | undefined;
 
@@ -100,7 +105,6 @@ const OauthList = ({navigation}: Pick<OauthListProps, 'navigation'>) => {
         const me = userResponse.data?.data ?? userResponse.data;
         if (me) {
           dispatch(setUser(me));
-          navigation.navigate(AUTH_STACK.MAIN_BOTTOM_TAB.NAME);
         }
       } else if (response.data.temporal) {
         dispatch(setProvider(provider));
@@ -109,9 +113,10 @@ const OauthList = ({navigation}: Pick<OauthListProps, 'navigation'>) => {
         navigation.navigate(AUTH_STACK.REGISTER.NAME);
       }
     } catch (error) {
-      showErrorAlert(error, '소셜 로그인 실패');
+      showErrorAlert(error, t('login.failed'));
     } finally {
       busy.current = false;
+      setPending(undefined);
     }
   };
 
@@ -120,9 +125,7 @@ const OauthList = ({navigation}: Pick<OauthListProps, 'navigation'>) => {
     [AUTH.GOOGLE]: OAUTH_PROVIDER.GOOGLE,
     [AUTH.NAVER]: OAUTH_PROVIDER.NAVER,
   };
-  return (
-    <LoginView onPressItem={provider => onPressOauth(providers[provider])} />
-  );
+  return <LoginView onPressItem={onPressOauth} pending={pending} />;
 };
 
 export default OauthList;

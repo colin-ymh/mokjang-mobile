@@ -1,0 +1,7 @@
+<resources>
+    <style name="EkklyLaunchTheme" parent="AppTheme">
+        <item name="android:windowBackground">@drawable/ekkly_launch</item>
+        <item name="android:windowSplashScreenBackground">@android:color/white</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ekkly_splash_icon</item>
+    </style>
+</resources>

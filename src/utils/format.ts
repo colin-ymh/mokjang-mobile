@@ -1,3 +1,4 @@
+import {CONCEALED_MEMBER_VALUE} from '../constants/member-privacy';
 import {BLANK, LOCALE} from '../constants/common';
 
 export const getTrimmedString = (value: string) => {
@@ -51,6 +52,13 @@ export const getFormattedMobilePhone = (mobilePhone: string) => {
   }
 };
 
+export const formatVisibleMobilePhone = (phone?: string | null) => {
+  if (!phone || phone === CONCEALED_MEMBER_VALUE) return '';
+  return /^010\d{8}$/.test(phone.replace(/\D/g, ''))
+    ? getFormattedMobilePhone(phone)
+    : phone;
+};
+
 // 집 전화번호 string을 032-xxx-xxxx, 02-xxx-xxxx 형식으로 포맷
 export const getFormattedHomePhone = (homePhone: string) => {
   // 숫자만 남기기
@@ -66,7 +74,9 @@ export const getFormattedHomePhone = (homePhone: string) => {
     } else if (limited.length < 6) {
       return `${limited.slice(0, 2)}-${limited.slice(2)}`;
     } else {
-      return `${limited.slice(0, 2)}-${limited.slice(2, 5)}-${limited.slice(5)}`;
+      return `${limited.slice(0, 2)}-${limited.slice(2, 5)}-${limited.slice(
+        5,
+      )}`;
     }
   }
   // 앞자리가 세자리일 때 (예: 032-xxx-xxxx)
@@ -80,7 +90,9 @@ export const getFormattedHomePhone = (homePhone: string) => {
     } else if (limited.length < 7) {
       return `${limited.slice(0, 3)}-${limited.slice(3)}`;
     } else {
-      return `${limited.slice(0, 3)}-${limited.slice(3, 6)}-${limited.slice(6)}`;
+      return `${limited.slice(0, 3)}-${limited.slice(3, 6)}-${limited.slice(
+        6,
+      )}`;
     }
   }
 };
@@ -138,9 +150,15 @@ export const getLocaleDateFromDashDate = (
       case 4: // YYYY
         return `${cleaned}년`;
       case 6: // YYYY MM
-        return `${cleaned.slice(0, 4)}년 ${parseInt(cleaned.slice(4, 6), 10)}월`;
+        return `${cleaned.slice(0, 4)}년 ${parseInt(
+          cleaned.slice(4, 6),
+          10,
+        )}월`;
       case 8: // YYYY MM DD
-        return `${cleaned.slice(0, 4)}년 ${parseInt(cleaned.slice(4, 6), 10)}월 ${parseInt(cleaned.slice(6), 10)}일`;
+        return `${cleaned.slice(0, 4)}년 ${parseInt(
+          cleaned.slice(4, 6),
+          10,
+        )}월 ${parseInt(cleaned.slice(6), 10)}일`;
       default: // 유효하지 않은 경우
         return '';
     }
@@ -149,9 +167,13 @@ export const getLocaleDateFromDashDate = (
       case 4: // YYYY
         return cleaned; // 연도만 반환
       case 6: // YYYY MM
-        return `${getEnglishMonthName(parseInt(cleaned.slice(4, 6), 10))} ${cleaned.slice(0, 4)}`;
+        return `${getEnglishMonthName(
+          parseInt(cleaned.slice(4, 6), 10),
+        )} ${cleaned.slice(0, 4)}`;
       case 8: // YYYY MM DD
-        return `${getEnglishMonthName(parseInt(cleaned.slice(4, 6), 10))} ${parseInt(cleaned.slice(6), 10)}, ${cleaned.slice(0, 4)}`;
+        return `${getEnglishMonthName(
+          parseInt(cleaned.slice(4, 6), 10),
+        )} ${parseInt(cleaned.slice(6), 10)}, ${cleaned.slice(0, 4)}`;
       default: // 유효하지 않은 경우
         return '';
     }

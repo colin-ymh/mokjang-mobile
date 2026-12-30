@@ -1,0 +1,12 @@
+diff --git a/node_modules/react-native/React/Base/RCTBundleURLProvider.mm b/node_modules/react-native/React/Base/RCTBundleURLProvider.mm
+--- a/node_modules/react-native/React/Base/RCTBundleURLProvider.mm
++++ b/node_modules/react-native/React/Base/RCTBundleURLProvider.mm
+@@ -293,7 +293,7 @@
+ {
+   return [self jsBundleURLForBundleRoot:bundleRoot
+                            packagerHost:packagerHost
+-                         packagerScheme:nil
++                         packagerScheme:scheme
+                               enableDev:enableDev
+                      enableMinification:enableMinification
+                         inlineSourceMap:inlineSourceMap

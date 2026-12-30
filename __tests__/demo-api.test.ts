@@ -1,5 +1,5 @@
 import axios from 'axios';
-import {createDemoAdapter} from '../src/api/demo-api';
+import {createDemoAdapter} from '../test-support/demo-api';
 
 jest.mock('react-native-config', () => ({}));
 jest.mock('@react-native-cookies/cookies', () => ({}));

@@ -1,5 +1,9 @@
+import {getMemberDisplayName} from '../../../utils/member-display-name';
+import useScrollToTopButton from '../../../hooks/use-scroll-to-top-button';
+import SortTabs from '../../atoms/common/tabs/sort-tabs';
+import {V2Order} from '../../atoms/common/layout/v2-list-controls';
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {FlatList, Pressable, View} from 'react-native';
+import {FlatList, Pressable, StyleSheet, View} from 'react-native';
 import {useSelector} from 'react-redux';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useTranslation} from 'react-i18next';
@@ -11,26 +15,46 @@ import {
 import {
   Enrollment,
   getWorshipEnrollments,
+  refreshWorshipEnrollments,
 } from '../../../api/worship/worship-enrollment.api';
 import {WorshipApi} from '../../../api/worship/worship.api';
+import {Worship} from '../../../models/worship/worship';
+import {showErrorAlert} from '../../../utils/error-handler';
 import useChurchGroups from '../../../hooks/use-church-groups';
 import {getDateStringFromDate, getDateFromString} from '../../../utils/date';
 import ScreenLayout, {
-  PageHeader,
+  floatingHeaderInset,
 } from '../../atoms/common/layout/screen-layout';
 import {
+  Avatar,
   Field,
-  InfoRow,
-  SectionTitle,
   domainStyles,
 } from '../../atoms/common/layout/domain-elements';
+import {v2SectionStyles} from '../../atoms/common/layout/v2-section';
+import V2IconButton, {
+  V2Icon,
+  v2ActionStyles,
+} from '../../atoms/common/button/v2-icon-button';
+import BottomSheet from '../../atoms/common/popup/bottom-sheet';
 import SelectField from '../../atoms/common/input/select-field';
 import DateField from '../../atoms/common/date-field/date-field';
 import Button from '../../atoms/common/button/button';
 import {MainText} from '../../atoms/common/text/main-text';
+import {
+  Skeleton,
+  SkeletonBlock,
+  SkeletonRows,
+} from '../../atoms/common/state/skeleton';
 import ScreenState from '../../atoms/common/state/screen-state';
-import {colors} from '../../../constants/style/tokens';
-import {GREEN, RED} from '../../../constants/style/color';
+import {
+  colors,
+  control,
+  radius,
+  spacing,
+  typography,
+} from '../../../constants/style/tokens';
+import {STATUS_FONT_COLOR} from '../../../constants/style/color';
+import WorshipEditor from './worship-editor';
 const worshipApi = new WorshipApi();
 
 export default function AttendanceOverview({
@@ -41,36 +65,132 @@ export default function AttendanceOverview({
   typeof ATTENDANCE_STACK.OVERVIEW.NAME
 >) {
   const {t} = useTranslation();
+  const listRef = useRef<FlatList<Enrollment>>(null);
+  const scrollToTop = useScrollToTopButton(() =>
+    listRef.current?.scrollToOffset({offset: 0, animated: true}),
+  );
+
   const churchId = useSelector(
     (s: RootState) => s.user.user.churchUser?.[0]?.churchId,
   );
-  const {groups} = useChurchGroups(churchId);
-  const [group, setGroup] = useState('all'),
-    [from, setFrom] = useState(() => {
-      const d = new Date();
-      d.setMonth(d.getMonth() - 3);
-      return d;
-    }),
-    [to, setTo] = useState(new Date()),
-    [order, setOrder] = useState('groupName'),
-    [direction, setDirection] = useState<'ASC' | 'DESC'>('ASC'),
-    [rows, setRows] = useState<Enrollment[]>([]),
-    [loading, setLoading] = useState(false),
-    [error, setError] = useState(false),
-    [hasMore, setHasMore] = useState(false),
-    [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [showStatistics, setShowStatistics] = useState(false);
+  const {groups, loading: groupsLoading} = useChurchGroups(churchId);
+  const [filters, setFilters] = useState(defaultFilters);
+  const {group, from, to, order, direction} = filters;
+  const [rows, setRows] = useState<Enrollment[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [statistics, setStatistics] = useState<{
-    attendanceRate: {period: number};
+    attendanceRate: {period: number; overall?: number};
+    memberCount?: number;
   }>();
   const [statisticsError, setStatisticsError] = useState(false);
   const [statisticsRequest, setStatisticsRequest] = useState(0);
+  const [dateDraft, setDateDraft] = useState<Filters>();
+  const [total, setTotal] = useState<number>();
+  const periodOptions = [
+    {value: 'week', label: t('domain.attendanceThisWeek')},
+    {value: 'month', label: t('domain.attendanceThisMonth')},
+    {value: 'previousMonth', label: t('domain.attendanceLastMonth')},
+    {value: 'threeMonths', label: t('domain.attendanceLastThreeMonths')},
+    {value: 'custom', label: t('domain.customPeriod')},
+  ] satisfies {value: Period; label: string}[];
+  const sortOptions = [
+    {value: 'name', label: t('domain.nameOrder')},
+    {value: 'groupName', label: t('domain.groupOrder')},
+    {value: 'attendanceRate', label: t('domain.rate')},
+  ];
+  const changePeriod = (current: Filters, period: Period) => ({
+    ...current,
+    ...(period === 'custom' ? {} : datesForPeriod(period)),
+    period,
+  });
+  const updateDate = (
+    current: Filters,
+    boundary: 'from' | 'to',
+    date: Date,
+  ): Filters =>
+    boundary === 'from'
+      ? {
+          ...current,
+          period: 'custom',
+          from: date,
+          to: date > current.to ? date : current.to,
+        }
+      : {
+          ...current,
+          period: 'custom',
+          to: date,
+          from: date < current.from ? date : current.from,
+        };
+  const [syncing, setSyncing] = useState(false);
+  const syncLock = useRef(false);
+  const returnedFromRoster = useRef(false);
+  const [refresh, setRefresh] = useState(0);
+  const [editingWorship, setEditingWorship] = useState<Worship>();
+  const [openingEditor, setOpeningEditor] = useState(false);
+  const editorLoading = useRef(false);
+  const [worshipOptions, setWorshipOptions] = useState<Worship[]>([]);
+  const [optionsLoading, setOptionsLoading] = useState(false);
+  const [optionsError, setOptionsError] = useState(false);
+  const [optionsRetry, setOptionsRetry] = useState(0);
   const fromDate = getDateStringFromDate(from);
   const toDate = getDateStringFromDate(to);
   const {worshipId, worshipTitle, worshipDay, repeatPeriod = 1} = route.params;
 
+  const openEditor = async () => {
+    if (!churchId || editorLoading.current) return;
+    editorLoading.current = true;
+    setOpeningEditor(true);
+    try {
+      const {data} = await worshipApi.getWorship({churchId, worshipId});
+      const worship: Worship = data?.data ?? data;
+      if (!worship || String(worship.id) !== String(worshipId)) {
+        throw new Error(t('common.error'));
+      }
+      setEditingWorship(worship);
+    } catch (reason) {
+      showErrorAlert(reason);
+    } finally {
+      editorLoading.current = false;
+      setOpeningEditor(false);
+    }
+  };
   useEffect(() => {
-    if (!showStatistics || !churchId) return;
+    if (!churchId) return;
+    let active = true;
+    setOptionsLoading(true);
+    setOptionsError(false);
+    const loadOptions = async () => {
+      const options = new Map<string, Worship>();
+      for (let pageNumber = 1; active; pageNumber++) {
+        const {data} = await worshipApi.getWorships({
+          churchId,
+          page: pageNumber,
+          take: 30,
+        });
+        const next: Worship[] = data.data;
+        const previousSize = options.size;
+        next.forEach(item => options.set(String(item.id), item));
+        if (next.length < 30 || options.size === previousSize) break;
+      }
+      if (active) setWorshipOptions([...options.values()]);
+    };
+    loadOptions()
+      .catch(() => {
+        if (active) setOptionsError(true);
+      })
+      .finally(() => {
+        if (active) setOptionsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [churchId, optionsRetry, refresh]);
+
+  useEffect(() => {
+    if (!churchId) return;
     let active = true;
     setStatistics(undefined);
     setStatisticsError(false);
@@ -92,20 +212,20 @@ export default function AttendanceOverview({
       active = false;
     };
   }, [
-    showStatistics,
     churchId,
     worshipId,
     group,
     fromDate,
     toDate,
     statisticsRequest,
+    refresh,
   ]);
 
-  const selectedGroup =
-    group === 'all'
-      ? t('domain.allGroups')
-      : groups.find(option => option.value === group)?.label ??
-        t('domain.noGroup');
+  const groupOptions = [
+    {value: 'all', label: t('domain.allGroups'), standalone: true},
+    {value: 'null', label: t('domain.noGroup'), standalone: true},
+    ...groups,
+  ];
   const lastDate = new Date(from);
   lastDate.setHours(0, 0, 0, 0);
   lastDate.setDate(
@@ -117,6 +237,21 @@ export default function AttendanceOverview({
   }
   lastDate.setDate(lastDate.getDate() - periodDays);
 
+  const syncEnrollments = async () => {
+    if (!churchId || syncLock.current || busy.current) return;
+    syncLock.current = true;
+    setSyncing(true);
+    try {
+      await refreshWorshipEnrollments(churchId, worshipId);
+      setRefresh(n => n + 1);
+    } catch (reason) {
+      showErrorAlert(reason);
+    } finally {
+      syncLock.current = false;
+      setSyncing(false);
+    }
+  };
+
   const version = useRef(0),
     page = useRef(1),
     busy = useRef(false);
@@ -126,6 +261,7 @@ export default function AttendanceOverview({
       version.current++;
       page.current = 1;
       setRows([]);
+      setTotal(undefined);
       setHasMore(false);
       setExpanded(new Set());
     }
@@ -147,7 +283,13 @@ export default function AttendanceOverview({
       const data: Enrollment[] = r.data.data ?? [];
       if (!Array.isArray(data)) throw new Error('Invalid enrollment data');
       setRows(prev => (reset ? data : [...prev, ...data]));
-      setHasMore(data.length === 30);
+      const count = r.data.totalCount;
+      if (typeof count === 'number') setTotal(count);
+      setHasMore(
+        typeof count === 'number'
+          ? page.current * 30 < count
+          : data.length === 30,
+      );
       page.current++;
     } catch {
       if (v === version.current) setError(true);
@@ -173,212 +315,349 @@ export default function AttendanceOverview({
     to,
     order,
     direction,
+    refresh,
     invalidate,
   ]);
-  const open = (sessionDate?: string) =>
+  useEffect(
+    () =>
+      navigation?.addListener?.('focus', () => {
+        if (!returnedFromRoster.current) return;
+        returnedFromRoster.current = false;
+        setRefresh(n => n + 1);
+      }),
+    [navigation],
+  );
+  const open = (sessionDate?: string) => {
+    returnedFromRoster.current = true;
     navigation.navigate(ATTENDANCE_STACK.ROSTER.NAME, {
       ...route.params,
       sessionDate,
+      groupId: group,
     });
+  };
+  const reportedRate = statistics?.attendanceRate?.period;
+  const rate =
+    typeof reportedRate === 'number' && Number.isFinite(reportedRate)
+      ? Math.max(0, Math.min(100, reportedRate))
+      : undefined;
   return (
     <ScreenLayout
-      header={
-        <PageHeader
-          title={t('domain.worshipOverview')}
-          onBack={() => navigation.goBack()}
-          action={
-            <Button
-              width="auto"
-              text={t('domain.worshipRoster')}
-              onPress={() => open()}
+      scrollToTop={scrollToTop}
+      grouped
+      edges={['top', 'left', 'right', 'bottom']}
+      floatingHeader={
+        <View pointerEvents="box-none" style={v2ActionStyles.bar}>
+          <V2IconButton
+            icon="back"
+            label={t('common.back')}
+            onPress={() => navigation.goBack()}
+          />
+          <View style={v2ActionStyles.group}>
+            <V2IconButton
+              icon="edit"
+              label={t('domain.editWorship')}
+              loading={openingEditor}
+              disabled={!churchId}
+              onPress={openEditor}
             />
-          }
-        />
+            <V2IconButton
+              icon="retry"
+              label={t('domain.syncAttendanceMembers')}
+              loading={syncing}
+              disabled={!churchId || loading}
+              onPress={syncEnrollments}
+            />
+          </View>
+        </View>
       }>
       <FlatList
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
+        ref={listRef}
+        onScroll={scrollToTop.onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={styles.listContent}
         data={rows}
         keyExtractor={r => String(r.id)}
         onEndReached={() => hasMore && load()}
         onEndReachedThreshold={0.3}
+        ItemSeparatorComponent={RecordSeparator}
         ListHeaderComponent={
-          <View style={domainStyles.section}>
-            <SectionTitle>{route.params.worshipTitle}</SectionTitle>
+          <View style={styles.sections}>
             <SelectField
-              label={t('domain.group')}
-              value={group}
+              label={t('domain.worshipLabel')}
+              value={String(worshipId)}
               options={[
-                {value: 'all', label: t('domain.allGroups')},
-                {value: 'null', label: t('domain.noGroup')},
-                ...groups,
+                {value: String(worshipId), label: worshipTitle},
+                ...worshipOptions
+                  .filter(worship => String(worship.id) !== String(worshipId))
+                  .map(worship => ({
+                    value: String(worship.id),
+                    label: worship.title,
+                  })),
               ]}
-              onChange={setGroup}
+              onChange={value => {
+                if (value === String(worshipId)) return;
+                const selected = worshipOptions.find(
+                  worship => String(worship.id) === value,
+                );
+                if (!selected) return;
+                navigation.setParams({
+                  worshipId: selected.id,
+                  worshipTitle: selected.title,
+                  worshipDay: selected.worshipDay,
+                  repeatPeriod: selected.repeatPeriod,
+                });
+                setFilters(current => ({...current, group: 'all'}));
+              }}
             />
-            <View style={domainStyles.row}>
+            {optionsError ? (
+              <ScreenState
+                kind="error"
+                onRetry={() => setOptionsRetry(n => n + 1)}
+              />
+            ) : optionsLoading && !worshipOptions.length ? (
+              <Skeleton>
+                <SkeletonBlock width="36%" />
+              </Skeleton>
+            ) : null}
+            <View style={styles.scopeRow}>
               <View style={domainStyles.cell}>
-                <Field label={t('domain.from')}>
-                  <DateField
-                    mode="date"
-                    value={from}
-                    onChange={d => {
-                      setFrom(d);
-                      if (d > to) setTo(d);
-                    }}
-                  />
-                </Field>
-              </View>
-              <View style={domainStyles.cell}>
-                <Field label={t('domain.to')}>
-                  <DateField
-                    mode="date"
-                    value={to}
-                    onChange={d => {
-                      setTo(d);
-                      if (d < from) setFrom(d);
-                    }}
-                  />
-                </Field>
-              </View>
-            </View>
-            <Button
-              variant="secondary"
-              text={t(
-                showStatistics
-                  ? 'domain.hideStatistics'
-                  : 'domain.showStatistics',
-              )}
-              onPress={() => setShowStatistics(value => !value)}
-              disabled={!churchId}
-            />
-            {showStatistics && (
-              <View style={domainStyles.section}>
-                <InfoRow label={t('domain.worship')} value={worshipTitle} />
-                <InfoRow label={t('domain.group')} value={selectedGroup} />
-                <InfoRow
-                  label={t('domain.lastWorshipDate')}
-                  value={
-                    getDateStringFromDate(lastDate) >= fromDate
-                      ? getDateStringFromDate(lastDate)
-                      : undefined
+                <SelectField
+                  label={t('domain.group')}
+                  value={group}
+                  options={groupOptions}
+                  hierarchy
+                  presentation="picker"
+                  appearance="grouped"
+                  loading={groupsLoading && group !== 'all' && group !== 'null'}
+                  onChange={value =>
+                    setFilters(current => ({...current, group: value}))
                   }
                 />
+              </View>
+              <View style={domainStyles.cell}>
+                <SelectField
+                  label={t('domain.period')}
+                  value={filters.period}
+                  options={periodOptions}
+                  onChange={period => {
+                    if (period === 'custom') {
+                      setDateDraft(filters);
+                    } else {
+                      setFilters(current => changePeriod(current, period));
+                    }
+                  }}
+                />
+              </View>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('domain.worshipRoster')}
+              onPress={() => open()}
+              style={styles.rosterAction}>
+              <MainText
+                style={domainStyles.cell}
+                color={colors.surface}
+                fontWeight={600}>
+                {t('domain.worshipRoster')}
+              </MainText>
+              <V2Icon name="next" color={colors.surface} size={18} />
+            </Pressable>
+            <View style={styles.statistics}>
+              <View style={styles.statisticDetails}>
+                <MainText fontWeight={600}>
+                  {t('domain.averageAttendanceRate')}
+                </MainText>
                 {statisticsError ? (
                   <ScreenState
                     kind="error"
                     onRetry={() => setStatisticsRequest(value => value + 1)}
                   />
-                ) : statistics ? (
-                  <InfoRow
-                    label={t('domain.averageAttendanceRate')}
-                    value={
-                      typeof statistics.attendanceRate?.period === 'number'
-                        ? `${statistics.attendanceRate.period}%`
-                        : undefined
-                    }
-                  />
+                ) : !statistics && churchId ? (
+                  <Skeleton>
+                    <View style={domainStyles.row}>
+                      <SkeletonBlock width={60} height={36} />
+                      <SkeletonBlock width="60%" height={8} round />
+                    </View>
+                  </Skeleton>
                 ) : (
-                  <ScreenState kind="loading" />
+                  <View style={domainStyles.row}>
+                    <MainText
+                      color={colors.accentText}
+                      fontSize={32}
+                      fontWeight={700}>
+                      {rate === undefined ? '—' : `${rate}%`}
+                    </MainText>
+                    {rate !== undefined && (
+                      <View accessible={false} style={styles.track}>
+                        <View style={[styles.progress, {width: `${rate}%`}]} />
+                      </View>
+                    )}
+                  </View>
+                )}
+                {(getDateStringFromDate(lastDate) >= fromDate ||
+                  typeof statistics?.memberCount === 'number') && (
+                  <View style={styles.statisticMeta}>
+                    {getDateStringFromDate(lastDate) >= fromDate && (
+                      <MainText
+                        color={colors.muted}
+                        fontSize={typography.caption}>
+                        {t('domain.lastWorshipDate')} ·{' '}
+                        {getDateStringFromDate(lastDate)}
+                      </MainText>
+                    )}
+                    {typeof statistics?.memberCount === 'number' && (
+                      <MainText
+                        color={colors.muted}
+                        fontSize={typography.caption}
+                        style={styles.statisticCount}>
+                        {t('domain.attendanceMemberCount', {
+                          count: statistics.memberCount,
+                        })}
+                      </MainText>
+                    )}
+                  </View>
                 )}
               </View>
+            </View>
+            {total !== undefined && (
+              <MainText color={colors.muted} fontSize={typography.caption}>
+                {t('domain.attendanceMemberCount', {count: total})}
+              </MainText>
             )}
-            <SectionTitle>{t('domain.memberRecords')}</SectionTitle>
-            <View style={[domainStyles.row, {alignItems: 'flex-end'}]}>
-              <View style={domainStyles.cell}>
-                <SelectField
-                  label={t('domain.sort')}
+            <View style={styles.sortBar}>
+              <View style={styles.sortTabs}>
+                <SortTabs
                   value={order}
-                  options={[
-                    {value: 'groupName', label: t('domain.groupOrder')},
-                    {value: 'name', label: t('domain.nameOrder')},
-                    {value: 'attendanceRate', label: t('domain.rate')},
-                  ]}
-                  onChange={setOrder}
+                  options={sortOptions}
+                  onChange={value =>
+                    setFilters(current =>
+                      current.order === value
+                        ? current
+                        : {...current, order: value, direction: 'ASC'},
+                    )
+                  }
                 />
               </View>
-              <Button
-                variant="secondary"
-                width="auto"
-                text={direction === 'ASC' ? '↑' : '↓'}
+              <V2Order
+                label={
+                  sortOptions.find(option => option.value === order)?.label ??
+                  t('domain.groupOrder')
+                }
+                ascending={direction === 'ASC'}
                 onPress={() =>
-                  setDirection(d => (d === 'ASC' ? 'DESC' : 'ASC'))
+                  setFilters(current => ({
+                    ...current,
+                    direction: current.direction === 'ASC' ? 'DESC' : 'ASC',
+                  }))
                 }
               />
             </View>
           </View>
         }
-        renderItem={({item}) => (
-          <View style={[domainStyles.section, domainStyles.divider]}>
-            <View style={domainStyles.toolbar}>
-              <View style={domainStyles.cell}>
-                <MainText fontSize={17} fontWeight={600}>
-                  {item.member.name}
+        renderItem={({item, index}) => {
+          const isExpanded = expanded.has(item.id);
+          return (
+            <View
+              style={[
+                styles.record,
+                index === 0 && styles.first,
+                index === rows.length - 1 && styles.last,
+              ]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{expanded: isExpanded}}
+                style={[domainStyles.toolbar, styles.memberRow]}
+                onPress={() =>
+                  setExpanded(prev => {
+                    const next = new Set(prev);
+                    if (next.has(item.id)) next.delete(item.id);
+                    else next.add(item.id);
+                    return next;
+                  })
+                }>
+                <Avatar
+                  uri={item.member.profileImageUrl}
+                  size={control.touch}
+                />
+                <View style={[domainStyles.cell, styles.memberIdentity]}>
+                  <MainText fontSize={typography.body} fontWeight={600}>
+                    {getMemberDisplayName(item.member)}
+                  </MainText>
+                  <MainText color={colors.muted}>
+                    {item.member.group?.name || t('domain.noGroup')}
+                  </MainText>
+                </View>
+                <MainText fontWeight={600}>
+                  {Math.round((item.attendanceRate || 0) * 100)}%
                 </MainText>
-                <MainText color={colors.muted}>
-                  {item.member.group?.name || t('domain.noGroup')}
-                </MainText>
-              </View>
-              <MainText fontSize={20} fontWeight={600} color={colors.primary}>
-                {Math.round((item.attendanceRate || 0) * 100)}%
-              </MainText>
+                <V2Icon
+                  name={isExpanded ? 'up' : 'down'}
+                  size={16}
+                  color={colors.muted}
+                />
+              </Pressable>
+              {isExpanded &&
+                (item.worshipAttendances ?? [])
+                  .filter(a => {
+                    const date = getDateStringFromDate(
+                      getDateFromString(a.sessionDate),
+                    );
+                    return (
+                      date >= fromDate &&
+                      date <= toDate &&
+                      (a.attendanceStatus === 'present' ||
+                        a.attendanceStatus === 'absent')
+                    );
+                  })
+                  .map(a => {
+                    const date = getDateStringFromDate(
+                      getDateFromString(a.sessionDate),
+                    );
+                    return (
+                      <Pressable
+                        key={a.id}
+                        accessibilityRole="button"
+                        style={[domainStyles.toolbar, styles.history]}
+                        onPress={() => open(date)}>
+                        <View style={domainStyles.cell}>
+                          <MainText color={colors.accentText}>{date}</MainText>
+                          {a.note && (
+                            <MainText color={colors.muted}>{a.note}</MainText>
+                          )}
+                        </View>
+                        <MainText
+                          color={
+                            a.attendanceStatus === 'present'
+                              ? STATUS_FONT_COLOR.PRESENT
+                              : STATUS_FONT_COLOR.ABSENT
+                          }>
+                          {t(`domain.${a.attendanceStatus}`)}
+                        </MainText>
+                      </Pressable>
+                    );
+                  })}
             </View>
-            <Button
-              variant="secondary"
-              text={t('domain.viewRecords')}
-              width="auto"
-              onPress={() =>
-                setExpanded(prev => {
-                  const next = new Set(prev);
-                  if (next.has(item.id)) next.delete(item.id);
-                  else next.add(item.id);
-                  return next;
-                })
-              }
-            />
-            {expanded.has(item.id) &&
-              (item.worshipAttendances ?? [])
-                .filter(
-                  a =>
-                    a.attendanceStatus === 'present' ||
-                    a.attendanceStatus === 'absent',
-                )
-                .map(a => {
-                  const date = getDateStringFromDate(
-                    getDateFromString(a.sessionDate),
-                  );
-                  return (
-                    <Pressable
-                      key={a.id}
-                      accessibilityRole="button"
-                      style={domainStyles.toolbar}
-                      onPress={() => open(date)}>
-                      <View style={domainStyles.cell}>
-                        <MainText color={colors.primary}>{date}</MainText>
-                        {a.note && (
-                          <MainText color={colors.muted}>{a.note}</MainText>
-                        )}
-                      </View>
-                      <MainText
-                        color={
-                          a.attendanceStatus === 'present'
-                            ? GREEN.DARK
-                            : RED.DARK
-                        }>
-                        {t(`domain.${a.attendanceStatus}`)}
-                      </MainText>
-                    </Pressable>
-                  );
-                })}
-          </View>
-        )}
+          );
+        }}
         ListEmptyComponent={
-          <ScreenState
-            kind={loading ? 'loading' : error ? 'error' : 'empty'}
-            onRetry={() => load(true)}
-          />
+          loading ? (
+            <SkeletonRows kind="attendance" />
+          ) : (
+            <View style={[v2SectionStyles.panel, v2SectionStyles.inset]}>
+              <ScreenState
+                kind={error ? 'error' : 'empty'}
+                message={error ? undefined : t('domain.attendanceEmpty')}
+                onRetry={() => load(true)}
+              />
+            </View>
+          )
         }
         ListFooterComponent={
           rows.length ? (
             loading ? (
-              <ScreenState kind="loading" />
+              <SkeletonRows kind="attendance" count={2} />
             ) : error ? (
               <ScreenState kind="error" onRetry={() => load()} />
             ) : hasMore ? (
@@ -391,6 +670,213 @@ export default function AttendanceOverview({
           ) : null
         }
       />
+      {dateDraft && (
+        <BottomSheet
+          visible
+          title={t('domain.chooseAttendanceDates')}
+          presentation="v2"
+          tall
+          scroll
+          onClose={() => setDateDraft(undefined)}
+          confirm={{
+            label: t('common.confirm'),
+            onPress: () => {
+              const {from: start, to: end} = dateDraft;
+              setFilters(current => ({
+                ...current,
+                from: start,
+                to: end,
+                period: 'custom',
+              }));
+              setDateDraft(undefined);
+            },
+          }}>
+          <Field label={t('domain.from')}>
+            <DateField
+              mode="date"
+              fieldLabel={t('domain.from')}
+              value={dateDraft.from}
+              onChange={date =>
+                setDateDraft(
+                  current => current && updateDate(current, 'from', date),
+                )
+              }
+            />
+          </Field>
+          <Field label={t('domain.to')}>
+            <DateField
+              mode="date"
+              fieldLabel={t('domain.to')}
+              value={dateDraft.to}
+              onChange={date =>
+                setDateDraft(
+                  current => current && updateDate(current, 'to', date),
+                )
+              }
+            />
+          </Field>
+        </BottomSheet>
+      )}
+      {editingWorship && churchId != null && (
+        <WorshipEditor
+          churchId={churchId}
+          worship={editingWorship}
+          api={worshipApi}
+          onClose={() => setEditingWorship(undefined)}
+          onPreview={values =>
+            navigation.setParams({
+              worshipTitle: values.title,
+              worshipDay: values.worshipDay,
+              repeatPeriod: values.repeatPeriod,
+            })
+          }
+          onSaved={input => {
+            setEditingWorship(undefined);
+            if (!input) {
+              navigation.goBack();
+              return;
+            }
+            navigation.setParams({
+              worshipTitle: input.title,
+              worshipDay: input.worshipDay,
+              repeatPeriod: input.repeatPeriod,
+            });
+            const previousTargets =
+              editingWorship.worshipTargetGroupIds ??
+              editingWorship.worshipTargetGroups?.map(
+                target => target.group.id,
+              ) ??
+              [];
+            if (
+              previousTargets.map(String).sort().join(',') !==
+              input.worshipTargetGroupIds.slice().sort().join(',')
+            ) {
+              setFilters(current => ({...current, group: 'all'}));
+            }
+            setRefresh(n => n + 1);
+          }}
+        />
+      )}
     </ScreenLayout>
   );
 }
+
+type Period = 'week' | 'month' | 'previousMonth' | 'threeMonths' | 'custom';
+type Filters = {
+  group: string;
+  from: Date;
+  to: Date;
+  order: string;
+  direction: 'ASC' | 'DESC';
+  period: Period;
+};
+
+function datesForPeriod(period: Exclude<Period, 'custom'>) {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  if (period === 'week') {
+    const from = new Date(today);
+    from.setDate(from.getDate() - 7);
+    return {from, to: today};
+  }
+  if (period === 'month') return {from: new Date(year, month, 1), to: today};
+  if (period === 'previousMonth')
+    return {
+      from: new Date(year, month - 1, 1),
+      to: new Date(year, month, 0, 23, 59, 59),
+    };
+  const from = new Date(today);
+  from.setDate(1);
+  from.setMonth(month - 3);
+  from.setDate(
+    Math.min(
+      today.getDate(),
+      new Date(from.getFullYear(), from.getMonth() + 1, 0).getDate(),
+    ),
+  );
+  return {from, to: today};
+}
+
+function defaultFilters(): Filters {
+  return {
+    group: 'all',
+    order: 'groupName',
+    direction: 'ASC',
+    period: 'threeMonths',
+    ...datesForPeriod('threeMonths'),
+  };
+}
+
+function RecordSeparator() {
+  return (
+    <View style={styles.record}>
+      <View style={v2SectionStyles.separator} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sortBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  sortTabs: {flexShrink: 1},
+  scopeRow: {flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start'},
+  statistics: {
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  statisticDetails: {gap: spacing.sm},
+  statisticMeta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    gap: spacing.xs,
+  },
+  statisticCount: {marginStart: 'auto', textAlign: 'right'},
+  rosterAction: {
+    minHeight: control.height,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.primary,
+    borderRadius: radius.control,
+  },
+  listContent: {paddingTop: floatingHeaderInset, paddingBottom: spacing.lg},
+  sections: {gap: spacing.lg, paddingBottom: spacing.md},
+  track: {
+    flex: 1,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
+  },
+  progress: {height: '100%', borderRadius: 4, backgroundColor: colors.primary},
+  record: {backgroundColor: colors.surface},
+  first: {
+    borderTopLeftRadius: radius.grouped,
+    borderTopRightRadius: radius.grouped,
+  },
+  last: {
+    borderBottomLeftRadius: radius.grouped,
+    borderBottomRightRadius: radius.grouped,
+  },
+  memberRow: {minHeight: control.touch + spacing.xxl, padding: spacing.lg},
+  memberIdentity: {gap: spacing.xs},
+  history: {
+    backgroundColor: colors.background,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.control,
+  },
+});

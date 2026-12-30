@@ -2,6 +2,7 @@ export const AUTH_STACK = {
   LOGIN: {NAME: 'LoginScreen', TITLE: '로그인 화면'},
   TEST_LOGIN: {NAME: 'TestLoginScreen', TITLE: '소셜로그인 화면'},
   MAIN_BOTTOM_TAB: {NAME: 'MainBottomTabNav', TITLE: '메인 스택'},
+  CHURCH_ONBOARDING: {NAME: 'ChurchOnboarding', TITLE: '교회 시작'},
   REGISTER: {NAME: 'RegisterScreen', TITLE: '회원등록 화면'},
   APP: {NAME: 'AppScreen', TITLE: '앱'},
   FOUNDATION: {NAME: 'FoundationScreen', TITLE: '공통 UI 검증'},
@@ -19,6 +20,7 @@ export const MAIN_BOTTOM_TAB = {
   EDUCATION: {NAME: 'EducationScreen', TITLE: '교육 화면'},
   TASK: {NAME: 'TaskScreen', TITLE: '업무 화면'},
   CALENDAR: {NAME: 'CalendarScreen', TITLE: '일정표 화면'},
+  SETTINGS: {NAME: 'ChurchSettingsScreen', TITLE: '교회 설정'},
 } as const;
 
 export type MainBottomTabParams = {
@@ -44,5 +46,6 @@ export type AttendanceStackParams = {
     worshipTitle: string;
     worshipDay: number;
     sessionDate?: string;
+    groupId?: string;
   };
 };

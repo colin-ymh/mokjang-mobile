@@ -6,12 +6,16 @@ export default function VisitationEdit({
   visitation,
   onClose,
   onUpdated,
+  onPreview,
+  onReconcile,
 }: {
   visible: boolean;
   churchId?: number;
   visitation?: Visitation | null;
   onClose: () => void;
   onUpdated: () => void;
+  onPreview?: (visit: Visitation) => void;
+  onReconcile?: () => void;
 }) {
   return (
     <VisitationForm
@@ -20,6 +24,8 @@ export default function VisitationEdit({
       visitation={visitation}
       onClose={onClose}
       onSaved={onUpdated}
+      onPreview={onPreview}
+      onReconcile={onReconcile}
     />
   );
 }

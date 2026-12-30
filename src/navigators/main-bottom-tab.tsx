@@ -1,17 +1,12 @@
-import {Pressable, Text} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
-import {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useDispatch} from 'react-redux';
-import {isDemoActive, stopDemo} from '../api/demo-api';
-import {setUser} from '../redux/reducers/user-reducer';
-import {DEFAULT_USER} from '../constants/default/default';
-import {AUTH_STACK, AuthStackParams} from '../constants/navigator/navigator';
+import ChurchSettingsScreen from '../components/organisms/church-settings/church-settings-screen';
 import {useTranslation} from 'react-i18next';
 import Svg, {Path} from 'react-native-svg';
 import {colors, spacing} from '../constants/style/tokens';
+import {getFocusedRouteNameFromRoute} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 
 import {
+  ATTENDANCE_STACK,
   MAIN_BOTTOM_TAB,
   MainBottomTabParams,
 } from '../constants/navigator/navigator';
@@ -33,6 +28,7 @@ const icons: Record<keyof MainBottomTabParams, string> = {
   AttendanceScreen: 'M5 3h14v18H5z M8 12l3 3 5-6',
   EducationScreen: 'M3 5h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 7v15',
   TaskScreen: 'M5 3h14v18H5z M8 8l1 1 2-2 M8 14l1 1 2-2 M13 8h3 M13 14h3',
+  ChurchSettingsScreen: 'M4 6h16M8 6v4m8 4v4M4 16h16M4 11h8m4 0h4',
   CalendarScreen: 'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18',
 };
 
@@ -40,30 +36,11 @@ type MainBottomTabProps = {};
 
 const MainBottomTab = ({}: MainBottomTabProps) => {
   const {t} = useTranslation();
-  const navigation =
-    useNavigation<NativeStackNavigationProp<AuthStackParams>>();
-  const dispatch = useDispatch();
-  const demo = __DEV__ && isDemoActive();
-  const exitDemo = () => {
-    stopDemo();
-    dispatch(setUser(DEFAULT_USER));
-    navigation.reset({index: 0, routes: [{name: AUTH_STACK.LOGIN.NAME}]});
-  };
   return (
     <Tab.Navigator
       initialRouteName={MAIN_BOTTOM_TAB.MEMBER.NAME}
       screenOptions={({route}) => ({
-        headerShown: demo,
-        headerTitle: '가상 데이터 · 개발 검증',
-        // eslint-disable-next-line react/no-unstable-nested-components
-        headerRight: () => (
-          <Pressable
-            accessibilityRole="button"
-            onPress={exitDemo}
-            style={{padding: spacing.md}}>
-            <Text style={{color: colors.primary}}>종료</Text>
-          </Pressable>
-        ),
+        headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarHideOnKeyboard: true,
@@ -98,6 +75,13 @@ const MainBottomTab = ({}: MainBottomTabProps) => {
       <Tab.Screen
         name={MAIN_BOTTOM_TAB.ATTENDANCE.NAME}
         component={AttendanceScreen}
+        options={({route}) => {
+          const screen = getFocusedRouteNameFromRoute(route);
+          const hideTabs =
+            screen === ATTENDANCE_STACK.OVERVIEW.NAME ||
+            screen === ATTENDANCE_STACK.ROSTER.NAME;
+          return hideTabs ? {tabBarStyle: {display: 'none'}} : {};
+        }}
       />
       <Tab.Screen
         name={MAIN_BOTTOM_TAB.VISITATION.NAME}
@@ -117,6 +101,10 @@ const MainBottomTab = ({}: MainBottomTabProps) => {
         name={MAIN_BOTTOM_TAB.CALENDAR.NAME}
         component={CalendarScreen}
         options={{tabBarItemStyle: {display: 'none'}}}
+      />
+      <Tab.Screen
+        name={MAIN_BOTTOM_TAB.SETTINGS.NAME}
+        component={ChurchSettingsScreen}
       />
     </Tab.Navigator>
   );

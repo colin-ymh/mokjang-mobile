@@ -41,6 +41,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   ) {
     guard let windowScene = scene as? UIWindowScene else { return }
     let window = UIWindow(windowScene: windowScene)
+#if DEBUG
+    ReactNativeDelegate.persistMetroLaunchArguments()
+#endif
     let delegate = ReactNativeDelegate()
     let factory = RCTReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
@@ -75,13 +78,40 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
+#if DEBUG
+  static func persistMetroLaunchArguments() {
+    let defaults = UserDefaults.standard
+    let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+    guard let host = arguments["RCT_jsLocation"] as? String, !host.isEmpty,
+          let scheme = arguments["RCT_packager_scheme"] as? String,
+          scheme == "http" || scheme == "https" else { return }
+
+    defaults.set(host, forKey: "RCT_jsLocation")
+    defaults.set(scheme, forKey: "RCT_packager_scheme")
+  }
+#endif
+
   override func sourceURL(for bridge: RCTBridge) -> URL? {
     self.bundleURL()
   }
 
   override func bundleURL() -> URL? {
 #if DEBUG
-    RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
+    let settings = RCTBundleURLProvider.sharedSettings()
+    if let host = settings.jsLocation, !host.isEmpty, settings.packagerScheme == "https" {
+      // On a tunnel, a transient status check must not switch the app to the LAN.
+      return RCTBundleURLProvider.jsBundleURL(
+        forBundleRoot: "index",
+        packagerHost: host,
+        packagerScheme: "https",
+        enableDev: settings.enableDev,
+        enableMinification: settings.enableMinification,
+        inlineSourceMap: settings.inlineSourceMap,
+        modulesOnly: false,
+        runModule: true
+      )
+    }
+    return settings.jsBundleURL(forBundleRoot: "index")
 #else
     Bundle.main.url(forResource: "main", withExtension: "jsbundle")
 #endif

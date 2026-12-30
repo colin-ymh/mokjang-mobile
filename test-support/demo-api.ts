@@ -1,20 +1,26 @@
-import axios, {
+import type {
+  Church,
+  Manager,
+  Template,
+  PermissionUnit,
+  JoinRequest,
+} from '../src/api/management/management.api';
+import {
   AxiosAdapter,
   AxiosError,
   AxiosResponse,
   InternalAxiosRequestConfig,
 } from 'axios';
-import authorizeAxios from './authorize-axios';
-import {Member} from '../models/member/member';
-import {User} from '../models/user/user';
+import {Member} from '../src/models/member/member';
+import {User} from '../src/models/user/user';
 import {
   CreateVisitationBody,
   Visitation,
-} from '../models/visitation/visitation';
-import {Worship, WorshipAttendance} from '../models/worship/worship';
-import {FamilyRecord} from './member/member-related.api';
-import {getDateStringFromDate} from '../utils/date';
-import {getLatestWorshipDate} from '../utils/worship-date';
+} from '../src/models/visitation/visitation';
+import {Worship, WorshipAttendance} from '../src/models/worship/worship';
+import {FamilyRecord} from '../src/api/member/member-related.api';
+import {getDateStringFromDate} from '../src/utils/date';
+import {getLatestWorshipDate} from '../src/utils/worship-date';
 
 export const DEMO_USER: User = {
   id: -1,
@@ -25,15 +31,17 @@ export const DEMO_USER: User = {
   ],
 };
 
-const originalAdapter = axios.defaults.adapter;
-export const isDemoActive = () =>
-  typeof authorizeAxios.defaults.adapter === 'function';
-export function stopDemo() {
-  authorizeAxios.defaults.adapter = originalAdapter;
-}
-
 export function createDemoAdapter(): AxiosAdapter {
-  const groups = [
+  type DemoOrganization = {
+    id: string;
+    name: string;
+    order: number;
+    parentGroupId?: string;
+    childGroupIds?: string[];
+    leaderMemberId?: string;
+    leaderMember?: Member;
+  };
+  const groups: DemoOrganization[] = [
     {id: 'g1', name: '청년부', order: 1, childGroupIds: ['g3', 'g4']},
     {id: 'g2', name: '장년부', order: 2},
     {id: 'g3', name: '기쁨 목장', order: 1, parentGroupId: 'g1'},
@@ -44,6 +52,49 @@ export function createDemoAdapter(): AxiosAdapter {
     {id: 2, name: '권사'},
     {id: 3, name: '장로'},
   ];
+  const officerRecords: DemoOrganization[] = officers.map((officer, index) => ({
+    ...officer,
+    id: String(officer.id),
+    order: index + 1,
+  }));
+  const ministryGroups: DemoOrganization[] = [
+    {id: 'mg1', name: '예배 사역', order: 1},
+    {id: 'mg2', name: '찬양팀', order: 1, parentGroupId: 'mg1'},
+  ];
+  const services: {id: string; name: string; groupId: string}[] = [
+    {id: 'ms1', name: '인도', groupId: 'mg2'},
+    {id: 'ms2', name: '보컬', groupId: 'mg2'},
+  ];
+  const ministryAssignments = new Map<
+    string,
+    {memberId: string; ministryId?: string}[]
+  >();
+  const units: PermissionUnit[] = [
+    {id: 1, domain: 'member', action: 'read'},
+    {id: 2, domain: 'worshipAttendance', action: 'write'},
+    {id: 3, domain: 'visitation', action: 'read'},
+  ];
+  const templates: Template[] = [
+    {
+      id: 'role1',
+      title: '부서 관리자',
+      description: '담당 그룹 교인 및 출석 관리',
+      unitIds: [1, 2],
+      permissionUnits: units.slice(0, 2),
+    },
+  ];
+  const church: Church = {
+    name: '가상 교회',
+    pastor: '김은호',
+    phone: '02-000-0000',
+    address: '서울시 중구',
+    detailAddress: '2층',
+    identifyNumber: '000-00-00000',
+    denomination: '예장',
+    memberCount: 36,
+    groupCount: groups.length,
+    ministryGroupCount: ministryGroups.length,
+  };
   const names = [
     '김가은',
     '김다온',
@@ -152,13 +203,41 @@ export function createDemoAdapter(): AxiosAdapter {
   >();
   let nextId = 100;
   const newId = (prefix: string) => `${prefix}${nextId++}`;
-  const inGroup = (member: Member, id?: string) =>
-    !id ||
-    id === 'all' ||
-    (id === 'null'
-      ? !member.groupId
-      : member.groupId === id ||
-        groups.find(g => g.id === member.groupId)?.parentGroupId === id);
+  const inGroup = (member: Member, id?: string) => {
+    if (!id || id === 'all') return true;
+    if (id === 'null') return !member.groupId;
+    let current = member.groupId;
+    while (current) {
+      if (current === id) return true;
+      current = groups.find(group => group.id === current)?.parentGroupId;
+    }
+    return false;
+  };
+  const managers: Manager[] = [
+    {
+      id: '-1',
+      role: 'owner',
+      user: {name: '가상 관리자'},
+      isPermissionActive: true,
+      joinedAt: '2024-01-01',
+    },
+    {
+      id: 'user2',
+      role: 'manager',
+      member: members[1],
+      isPermissionActive: true,
+      joinedAt: '2024-11-03',
+      permissionTemplate: templates[0],
+      permissionScopes: [{group: {id: 'g1', name: '청년부'}}],
+    },
+  ];
+  const joins: JoinRequest[] = [
+    {
+      id: 'j1',
+      user: {name: '윤지안', mobilePhone: '01000000000'},
+      createdAt: '2026-12-20',
+    },
+  ];
   const match = (value: string | undefined, needle?: string) =>
     !needle || (value || '').toLowerCase().includes(needle.toLowerCase());
   const resolveMember = (id: string) => members.find(m => m.id === id);
@@ -283,12 +362,309 @@ export function createDemoAdapter(): AxiosAdapter {
         '가상 데이터 모드에서는 실제 교회 API를 호출할 수 없습니다.',
       );
     const [, , domain, id, sub, value, resource, record] = path;
-    if (domain === 'management' && method === 'get') {
-      if (id === 'groups')
-        return list(
-          groups.filter(g => g.parentGroupId === query('parentGroupId')),
+    if (!domain) {
+      if (method === 'get')
+        return ok({
+          ...church,
+          memberCount: members.length,
+          groupCount: groups.length,
+          ministryGroupCount: ministryGroups.length,
+        });
+      if (method === 'patch') {
+        Object.assign(church, body);
+        return ok(church);
+      }
+    }
+    if (domain === 'refresh-member-count' && method === 'patch')
+      return ok({memberCount: members.length});
+    if (domain === 'management') {
+      const records =
+        id === 'groups'
+          ? groups
+          : id === 'officers'
+          ? officerRecords
+          : id === 'ministry-groups'
+          ? ministryGroups
+          : undefined;
+      if (!records) return fail(404, '조직을 찾을 수 없습니다.');
+      const ministry = id === 'ministry-groups';
+      const parentKey = ministry ? 'parentMinistryGroupId' : 'parentGroupId';
+      const memberList = (groupId: string) => {
+        if (ministry) {
+          const assignments = ministryAssignments.get(groupId) ?? [];
+          return members
+            .filter(member =>
+              assignments.some(item => item.memberId === member.id),
+            )
+            .map(member => ({
+              ...member,
+              ministries: services.filter(service =>
+                assignments.some(
+                  item =>
+                    item.memberId === member.id &&
+                    item.ministryId === service.id,
+                ),
+              ),
+            }));
+        }
+        return members.filter(member =>
+          id === 'officers'
+            ? String(member.officer?.id) === groupId
+            : member.groupId === groupId,
         );
-      if (id === 'officers') return list(officers);
+      };
+      if (!sub) {
+        if (method === 'get')
+          return list(
+            records
+              .filter(item => item.parentGroupId === query(parentKey))
+              .sort((a, b) => a.order - b.order)
+              .map(item => ({
+                ...item,
+                [ministry ? 'childMinistryGroupIds' : 'childGroupIds']: records
+                  .filter(child => child.parentGroupId === item.id)
+                  .map(child => child.id),
+                membersCount: memberList(item.id).length,
+              })),
+          );
+        if (method === 'post') {
+          const parentGroupId = body[parentKey] ?? undefined;
+          const item: DemoOrganization = {
+            id: newId('org'),
+            name: body.name,
+            order:
+              records.filter(
+                organization => organization.parentGroupId === parentGroupId,
+              ).length + 1,
+            parentGroupId,
+          };
+          records.push(item);
+          return ok(item, 201);
+        }
+      }
+      if (sub === 'refresh-count' && method === 'patch')
+        return ok({count: records.length});
+      if (sub === 'unassigned-member' && method === 'get')
+        return list(
+          members.filter(member =>
+            ministry
+              ? !Array.from(ministryAssignments.values()).some(items =>
+                  items.some(item => item.memberId === member.id),
+                )
+              : id === 'officers'
+              ? !member.officer
+              : !member.groupId,
+          ),
+        );
+      const group = records.find(item => item.id === sub);
+      if (!group) return fail(404, '조직을 찾을 수 없습니다.');
+      if (!value && method === 'get') return ok(group);
+      if (!value && method === 'delete') {
+        if (
+          memberList(group.id).length ||
+          records.some(item => item.parentGroupId === group.id)
+        )
+          return fail(409, '구성원 또는 하위 조직이 있습니다.');
+        records.splice(records.indexOf(group), 1);
+        return ok(null);
+      }
+      if (value === 'name' && method === 'patch') {
+        group.name = body.name;
+        return ok(group);
+      }
+      if (value === 'leader' && method === 'patch') {
+        group.leaderMemberId =
+          body.newLeaderMemberId ?? body.newMinistryGroupLeaderId;
+        group.leaderMember = members.find(
+          member => member.id === group.leaderMemberId,
+        );
+        return ok(group);
+      }
+      if (value === 'structure' && method === 'patch') {
+        const parent =
+          body[parentKey] === undefined
+            ? group.parentGroupId
+            : body[parentKey] ?? undefined;
+        let ancestor = parent;
+        while (ancestor) {
+          if (ancestor === group.id)
+            return fail(400, '하위 조직으로 이동할 수 없습니다.');
+          ancestor = records.find(item => item.id === ancestor)?.parentGroupId;
+        }
+        const oldParent = group.parentGroupId;
+        group.parentGroupId = parent;
+        if (oldParent !== parent)
+          records
+            .filter(item => item.parentGroupId === oldParent)
+            .sort((a, b) => a.order - b.order)
+            .forEach((item, i) => {
+              item.order = i + 1;
+            });
+        const siblings = records
+          .filter(item => item !== group && item.parentGroupId === parent)
+          .sort((a, b) => a.order - b.order);
+        siblings.splice(Math.max(0, Number(body.order) - 1), 0, group);
+        siblings.forEach((item, i) => {
+          item.order = i + 1;
+        });
+        return ok(group);
+      }
+      if (value === 'members') {
+        if (method === 'get')
+          return list(
+            sorted(
+              memberList(group.id),
+              member => member.name,
+              query('orderDirection'),
+            ),
+          );
+        if (method === 'patch') {
+          if (ministry) {
+            const previous = ministryAssignments.get(group.id) ?? [];
+            ministryAssignments.set(group.id, [
+              ...previous.filter(
+                item =>
+                  !body.members.some(
+                    (incoming: {memberId: string}) =>
+                      incoming.memberId === item.memberId,
+                  ),
+              ),
+              ...body.members,
+            ]);
+          } else {
+            members
+              .filter(member => body.memberIds.includes(member.id))
+              .forEach(member => {
+                if (id === 'officers')
+                  member.officer = {id: Number(group.id), name: group.name};
+                else {
+                  member.groupId = group.id;
+                  member.group = group;
+                }
+              });
+          }
+          return ok(null);
+        }
+      }
+      if (value === 'ministries' && ministry) {
+        if (!resource && method === 'get')
+          return list(services.filter(item => item.groupId === group.id));
+        if (!resource && method === 'post') {
+          services.push({id: newId('ms'), name: body.name, groupId: group.id});
+          return ok(null, 201);
+        }
+        const service = services.find(
+          item => item.id === resource && item.groupId === group.id,
+        );
+        if (!service) return fail(404, '사역을 찾을 수 없습니다.');
+        if (record === 'members') {
+          const assigned = ministryAssignments.get(group.id) ?? [];
+          const remaining = assigned.filter(
+            item =>
+              item.memberId !== body.memberId || item.ministryId !== service.id,
+          );
+          if (method === 'patch')
+            remaining.push({memberId: body.memberId, ministryId: service.id});
+          ministryAssignments.set(group.id, remaining);
+        } else if (method === 'patch') service.name = body.name;
+        else if (method === 'delete')
+          services.splice(services.indexOf(service), 1);
+        return ok(null);
+      }
+    }
+    if (domain === 'managers' || domain === 'church-users') {
+      if (!id && method === 'get')
+        return list(
+          managers.filter(
+            person =>
+              match(person.member?.name ?? person.user?.name, query('name')) &&
+              (!query('isPermissionActive') ||
+                String(person.isPermissionActive) ===
+                  query('isPermissionActive')),
+          ),
+        );
+      const person = managers.find(item => item.id === id);
+      if (!person) return fail(404, '관리자를 찾을 수 없습니다.');
+      if (method === 'get') return ok(person);
+      if (method === 'patch') {
+        if (sub === 'permission-scope') {
+          if (person.role === 'owner')
+            return fail(403, '소유자의 범위는 변경할 수 없습니다.');
+          person.permissionScopes = body.isAllGroups
+            ? [{isAllGroups: true}]
+            : groups
+                .filter(group => body.groupIds.includes(group.id))
+                .map(group => ({group: {id: group.id, name: group.name}}));
+        }
+        if (sub === 'assign-permission-template')
+          person.permissionTemplate = templates.find(
+            item => item.id === body.permissionTemplateId,
+          );
+        if (sub === 'unassign-permission-template')
+          person.permissionTemplate = undefined;
+        if (sub === 'toggle-permission-activity')
+          person.isPermissionActive = !person.isPermissionActive;
+        if (sub === 'link-member' || sub === 'change-member')
+          person.member = resolveMember(body.linkMemberId ?? body.memberId);
+        if (sub === 'unlink-member') person.member = undefined;
+        if (sub === 'leave-church')
+          managers.splice(managers.indexOf(person), 1);
+        return ok(person);
+      }
+    }
+    if (domain === 'permissions') {
+      if (id === 'units' && method === 'get') return list(units);
+      if (id === 'templates') {
+        if (!sub && method === 'get') return list(templates);
+        if (!sub && method === 'post') {
+          const item: Template = {
+            id: newId('role'),
+            title: body.title,
+            description: body.description,
+            unitIds: body.unitIds,
+            permissionUnits: units.filter(unit =>
+              body.unitIds.includes(unit.id),
+            ),
+          };
+          templates.push(item);
+          return ok(item, 201);
+        }
+        const item = templates.find(entry => entry.id === sub);
+        if (!item) return fail(404, '권한 유형을 찾을 수 없습니다.');
+        if (value === 'managers' && method === 'get')
+          return list(
+            managers.filter(
+              person => person.permissionTemplate?.id === item.id,
+            ),
+          );
+        if (method === 'get') return ok(item);
+        if (method === 'patch') {
+          Object.assign(item, body, {
+            permissionUnits: units.filter(unit =>
+              body.unitIds?.includes(unit.id),
+            ),
+          });
+          return ok(item);
+        }
+        if (method === 'delete') {
+          templates.splice(templates.indexOf(item), 1);
+          return ok(null);
+        }
+      }
+    }
+    if (domain === 'join') {
+      if (!id && method === 'get') return list(joins);
+      const request = joins.find(item => item.id === id);
+      if (
+        request &&
+        method === 'patch' &&
+        (sub === 'approve' || sub === 'reject')
+      ) {
+        if (sub === 'approve' && !resolveMember(body.linkMemberId))
+          return fail(400, '연결할 교인을 선택하세요.');
+        joins.splice(joins.indexOf(request), 1);
+        return ok(null);
+      }
     }
     if (domain === 'members') {
       if (id === 'v2' && method === 'get') {
@@ -453,10 +829,36 @@ export function createDemoAdapter(): AxiosAdapter {
       }
     }
     if (domain === 'worships') {
-      if (!id && method === 'get') return list(worships);
+      if (!id && method === 'get') {
+        const order = query('order');
+        if (order !== 'title' && order !== 'worshipDay') return list(worships);
+        const direction = query('orderDirection') === 'DESC' ? -1 : 1;
+        return list(
+          [...worships].sort(
+            (a, b) =>
+              direction *
+              (order === 'title'
+                ? a.title.localeCompare(b.title)
+                : a.worshipDay - b.worshipDay),
+          ),
+        );
+      }
+      if (!id && method === 'post') {
+        const created = {...body, id: newId('worship')} as Worship;
+        worships.push(created);
+        return ok(created, 201);
+      }
       const worship = worships.find(w => w.id === id);
       if (!worship) return fail(404, '예배를 찾을 수 없습니다.');
       if (!sub && method === 'get') return ok(worship);
+      if (!sub && method === 'patch') {
+        Object.assign(worship, body);
+        return ok(worship);
+      }
+      if (!sub && method === 'delete') {
+        worships.splice(worships.indexOf(worship), 1);
+        return ok({});
+      }
       if (sub === 'statistics' && method === 'get') {
         const from = query('from');
         const to = query('to');
@@ -477,8 +879,15 @@ export function createDemoAdapter(): AxiosAdapter {
                 100,
             )
           : 0;
-        return reply({attendanceRate: {period}});
+        return reply({
+          attendanceRate: {period},
+          memberCount: new Set(
+            records.map(row => row.worshipEnrollment.member.id),
+          ).size,
+        });
       }
+      if (sub === 'enrollments' && value === 'refresh' && method === 'post')
+        return ok({});
       if (sub === 'enrollments') {
         const dates = datesFor(worship).filter(
           date =>
@@ -563,9 +972,4 @@ export function createDemoAdapter(): AxiosAdapter {
       `가상 데이터 미지원 요청: ${method.toUpperCase()} ${pathname}`,
     );
   };
-}
-
-export function startDemo() {
-  if (!__DEV__) return;
-  authorizeAxios.defaults.adapter = createDemoAdapter();
 }

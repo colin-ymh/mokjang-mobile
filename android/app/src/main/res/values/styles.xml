@@ -5,5 +5,8 @@
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
     </style>
+    <style name="EkklyLaunchTheme" parent="AppTheme">
+        <item name="android:windowBackground">@drawable/ekkly_launch</item>
+    </style>
 
 </resources>

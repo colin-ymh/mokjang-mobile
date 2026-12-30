@@ -1,17 +1,23 @@
+import {isAxiosError} from 'axios';
 import {Alert} from 'react-native';
-
 import {CustomError} from '../api/error/error';
+import i18n from 'i18next';
 
-export const showErrorAlert = (error: unknown, title: string = '오류') => {
-  let message = '알 수 없는 오류가 발생했습니다.';
+export const showErrorAlert = (error: unknown, title?: string) => {
+  const status =
+    error instanceof CustomError
+      ? error.statusCode
+      : isAxiosError(error)
+      ? error.response?.status
+      : undefined;
+  const messageKey =
+    status === 401
+      ? 'settings.sessionExpired'
+      : status === 403
+      ? 'common.permissionDenied'
+      : status === 429
+      ? 'common.tryAgainLater'
+      : 'common.actionFailed';
 
-  if (error instanceof CustomError) {
-    message = error.message;
-  } else if (error instanceof Error) {
-    message = error.message;
-  } else if (typeof error === 'string') {
-    message = error;
-  }
-
-  Alert.alert(title, message);
+  Alert.alert(title || i18n.t('common.errorTitle'), i18n.t(messageKey));
 };

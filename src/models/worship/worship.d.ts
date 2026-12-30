@@ -9,6 +9,7 @@ export type Worship = {
   worshipDay: number; // 0(일)~6(토)
   repeatPeriod: number;
   worshipTargetGroupIds?: string[];
+  worshipTargetGroups?: {group: {id: string; name: string}}[];
 };
 
 export type WorshipSession = {

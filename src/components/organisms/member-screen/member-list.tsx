@@ -1,6 +1,7 @@
+import useScrollToTopButton from '../../../hooks/use-scroll-to-top-button';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, View} from 'react-native';
-import SafeAreaModal from '../../atoms/common/layout/safe-area-modal';
+import BottomSheet from '../../atoms/common/popup/bottom-sheet';
 import {useSelector} from 'react-redux';
 import {useTranslation} from 'react-i18next';
 import {RootState} from '../../../redux/store';
@@ -13,17 +14,25 @@ import useChurchGroups from '../../../hooks/use-church-groups';
 import MemberCard from '../../molecules/member/member-card';
 import MemberDetail from './member-detail';
 import MemberAdd from './member-add';
-import MemberEdit from './member-edit';
 import {MainText} from '../../atoms/common/text/main-text';
 import Button from '../../atoms/common/button/button';
-import BorderInput from '../../atoms/common/input/border-input';
+import HierarchySearchModal from '../../atoms/common/popup/hierarchy-search-modal';
 import SelectField from '../../atoms/common/input/select-field';
 import ScreenLayout, {
-  PageHeader,
+  floatingHeaderInset,
 } from '../../atoms/common/layout/screen-layout';
+import {
+  V2AppliedFilters,
+  V2FilterSearch,
+  V2ListSearch,
+  filterDateRange,
+  V2Order,
+} from '../../atoms/common/layout/v2-list-controls';
+import {v2SectionStyles} from '../../atoms/common/layout/v2-section';
 import {Field, domainStyles} from '../../atoms/common/layout/domain-elements';
+import {SkeletonRows} from '../../atoms/common/state/skeleton';
 import ScreenState from '../../atoms/common/state/screen-state';
-import {colors, spacing} from '../../../constants/style/tokens';
+import {colors, radius, spacing} from '../../../constants/style/tokens';
 type ExtraFilters = {
   officerIds?: string;
   marriageStatuses?: string;
@@ -35,12 +44,18 @@ type ExtraFilters = {
 };
 const MemberList = () => {
   const {t} = useTranslation();
+  const listRef = useRef<FlatList<Member>>(null);
+  const scrollToTop = useScrollToTopButton(() =>
+    listRef.current?.scrollToOffset({offset: 0, animated: true}),
+  );
+
   const api = useMemo(() => new MemberApi(), []);
   const churchId = useSelector(
     (s: RootState) => s.user.user.churchUser?.[0]?.churchId,
   );
   const {
     groups,
+    loading: groupsLoading,
     error: groupError,
     retry: retryGroups,
   } = useChurchGroups(churchId);
@@ -49,27 +64,35 @@ const MemberList = () => {
     [query, setQuery] = useState(''),
     [group, setGroup] = useState('all'),
     [sort, setSort] = useState<'ASC' | 'DESC'>('ASC');
-  const [loading, setLoading] = useState(false),
+  const [total, setTotal] = useState<number>();
+  const [loading, setLoading] = useState(Boolean(churchId)),
+    [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(false),
     [hasMore, setHasMore] = useState(false),
     [detail, setDetail] = useState<string>(),
-    [add, setAdd] = useState(false),
-    [edit, setEdit] = useState<Member | null>(null);
+    [add, setAdd] = useState(false);
+
   const [filters, setFilters] = useState<ExtraFilters>({}),
     [draft, setDraft] = useState<ExtraFilters>({}),
+    [draftGroup, setDraftGroup] = useState('all'),
     [filterOpen, setFilterOpen] = useState(false),
     [officers, setOfficers] = useState<{value: string; label: string}[]>([]),
+    [officersLoading, setOfficersLoading] = useState(false),
     [officerError, setOfficerError] = useState(false);
   useEffect(() => {
     let active = true;
     if (churchId && filterOpen) {
       setOfficerError(false);
+      setOfficersLoading(true);
       getChurchOfficerOptions(churchId)
         .then(value => {
           if (active) setOfficers(value);
         })
         .catch(() => {
           if (active) setOfficerError(true);
+        })
+        .finally(() => {
+          if (active) setOfficersLoading(false);
         });
     }
     return () => {
@@ -85,17 +108,21 @@ const MemberList = () => {
     return () => clearTimeout(timer);
   }, [search]);
   const load = useCallback(
-    async (reset = false) => {
+    async (reset = false, refresh = false, quiet = false) => {
       if (!churchId || (!reset && (busy.current || !more.current))) return;
       if (reset) {
         generation.current++;
         cursor.current = undefined;
         more.current = false;
-        setMembers([]);
+        if (!refresh && !quiet) {
+          setMembers([]);
+          setTotal(undefined);
+        }
         setHasMore(false);
       }
       const version = generation.current;
       busy.current = true;
+      setRefreshing(refresh);
       setLoading(true);
       setError(false);
       try {
@@ -120,6 +147,12 @@ const MemberList = () => {
             ? rows
             : [...previous, ...rows.filter(m => !known.has(m.id))];
         });
+        const reportedTotal = response.data.totalCount;
+        if (typeof reportedTotal === 'number' && reportedTotal >= rows.length) {
+          setTotal(reportedTotal);
+        } else if (reset) {
+          setTotal(undefined);
+        }
         cursor.current = next;
         more.current = Boolean(response.data.hasMore);
         setHasMore(more.current);
@@ -128,6 +161,7 @@ const MemberList = () => {
       } finally {
         if (version === generation.current) {
           busy.current = false;
+          setRefreshing(false);
           setLoading(false);
         }
       }
@@ -143,96 +177,154 @@ const MemberList = () => {
     return invalidate;
   }, [load, invalidate]);
   const options = [
-    {value: 'all', label: t('domain.allGroups')},
-    {value: 'null', label: t('domain.noGroup')},
+    {value: 'all', label: t('domain.allGroups'), standalone: true},
+    {value: 'null', label: t('domain.noGroup'), standalone: true},
     ...groups,
   ];
+  const [focus, setFocus] = useState<string>();
+  const [pickGroup, setPickGroup] = useState(false);
+  const openGroupSearch = () => setPickGroup(true);
+  const groupLabel = t('domain.group');
+  const [filterSheetShown, setFilterSheetShown] = useState(false);
+  const openFilters = (label?: string) => {
+    setFilterSheetShown(false);
+    setFocus(label);
+    setPickGroup(false);
+    setDraft(filters);
+    setDraftGroup(group);
+    setFilterOpen(true);
+  };
+  const invalidRange = Boolean(
+    (draft.birthFrom && draft.birthTo && draft.birthFrom > draft.birthTo) ||
+      (draft.registeredFrom &&
+        draft.registeredTo &&
+        draft.registeredFrom > draft.registeredTo),
+  );
   return (
     <ScreenLayout
-      header={
-        <PageHeader
-          title={t('domain.members')}
-          action={
-            <Button
-              text={`+ ${t('domain.addMember')}`}
-              width="auto"
-              onPress={() => setAdd(true)}
-            />
-          }
-        />
-      }>
-      <MainText style={domainStyles.hint}>{t('domain.searchIntro')}</MainText>
-      <Field label={t('domain.searchLabel')}>
-        <BorderInput
-          accessibilityLabel={t('domain.searchLabel')}
+      scrollToTop={scrollToTop}
+      grouped
+      floatingHeader={
+        <V2ListSearch
+          label={t('domain.searchLabel')}
           placeholder={t('domain.searchPlaceholder')}
           value={search}
-          onChangeText={setSearch}
-          returnKeyType="search"
-          onSubmitEditing={() => setQuery(search.trim())}
+          onChange={setSearch}
+          onSearch={() => setQuery(search.trim())}
+          onFilter={() => openFilters()}
+          onAdd={() => setAdd(true)}
+          addLabel={t('domain.addMember')}
         />
-      </Field>
-      <View style={styles.filterRow}>
-        <View style={domainStyles.cell}>
-          <SelectField
-            label={t('domain.group')}
-            value={group}
-            options={options}
-            onChange={setGroup}
-          />
-        </View>
-        <Button
-          text={t('domain.filters')}
-          variant="secondary"
-          width="auto"
-          onPress={() => {
-            setDraft(filters);
-            setFilterOpen(true);
-          }}
-        />
-      </View>
-      {groupError && (
-        <Button
-          text={t('common.retry')}
-          variant="secondary"
-          onPress={retryGroups}
-        />
-      )}
-      <View style={domainStyles.toolbar}>
-        <MainText color={colors.muted}>
-          {t('domain.loaded', {count: members.length})}
-        </MainText>
-        <Button
-          text={`${t('domain.nameOrder')} ${sort === 'ASC' ? '↑' : '↓'}`}
-          variant="secondary"
-          width="auto"
-          onPress={() => setSort(v => (v === 'ASC' ? 'DESC' : 'ASC'))}
-        />
-      </View>
+      }>
       <FlatList
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
+        ref={listRef}
+        onScroll={scrollToTop.onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <View>
+            <V2AppliedFilters
+              onEdit={openFilters}
+              items={[
+                group !== 'all' && {
+                  label: t('domain.group'),
+                  value:
+                    options.find(option => option.value === group)?.label ??
+                    t('domain.group'),
+                },
+                !!filters.officerIds && {
+                  label: t('domain.officer'),
+                  value:
+                    officers.find(option => option.value === filters.officerIds)
+                      ?.label ?? t('domain.officer'),
+                },
+                !!filters.marriageStatuses && {
+                  label: t('domain.marriage'),
+                  value: t(`domain.marriageValues.${filters.marriageStatuses}`),
+                },
+                !!filters.baptismStatuses && {
+                  label: t('domain.baptism'),
+                  value: t(`domain.baptismValues.${filters.baptismStatuses}`),
+                },
+                !!(filters.birthFrom || filters.birthTo) && {
+                  label: t('domain.birth'),
+                  value: filterDateRange(filters.birthFrom, filters.birthTo),
+                },
+                !!(filters.registeredFrom || filters.registeredTo) && {
+                  label: t('domain.registeredAt'),
+                  value: filterDateRange(
+                    filters.registeredFrom,
+                    filters.registeredTo,
+                  ),
+                },
+              ]}
+            />
+            <View style={domainStyles.toolbar}>
+              <MainText fontWeight={600} style={domainStyles.cell}>
+                {total !== undefined || (!loading && !error && !hasMore)
+                  ? t('domain.totalMembers', {count: total ?? members.length})
+                  : null}
+              </MainText>
+              <V2Order
+                label={t('domain.nameOrder')}
+                ascending={sort === 'ASC'}
+                onPress={() => setSort(v => (v === 'ASC' ? 'DESC' : 'ASC'))}
+              />
+            </View>
+          </View>
+        }
         style={styles.list}
         data={members}
         keyExtractor={m => String(m.id)}
-        renderItem={({item}) => (
-          <MemberCard member={item} onPress={setDetail} />
+        renderItem={({item, index}) => (
+          <View
+            style={[
+              styles.surface,
+              index === 0 && styles.first,
+              index === members.length - 1 && styles.last,
+            ]}>
+            <MemberCard member={item} onPress={setDetail} />
+            {index < members.length - 1 && (
+              <View style={v2SectionStyles.separator} />
+            )}
+          </View>
         )}
         keyboardShouldPersistTaps="handled"
         onEndReached={() => load()}
         onEndReachedThreshold={0.4}
-        refreshing={loading && !members.length}
-        onRefresh={() => load(true)}
+        refreshing={refreshing}
+        onRefresh={() => load(true, true)}
         ListEmptyComponent={
-          <ScreenState
-            kind={error ? 'error' : loading ? 'loading' : 'empty'}
-            onRetry={() => load(true)}
-          />
+          loading ? (
+            <SkeletonRows kind="member" />
+          ) : (
+            <View style={v2SectionStyles.panel}>
+              <ScreenState
+                kind={error ? 'error' : 'empty'}
+                message={
+                  error
+                    ? undefined
+                    : t(
+                        query || group !== 'all' || Object.keys(filters).length
+                          ? 'domain.noSearchResults'
+                          : 'domain.membersEmpty',
+                      )
+                }
+                onRetry={() => load(true)}
+              />
+            </View>
+          )
         }
         ListFooterComponent={
           members.length ? (
             error ? (
-              <ScreenState kind="error" onRetry={() => load(false)} />
+              <ScreenState kind="error" onRetry={() => load(!more.current)} />
             ) : loading ? (
-              <ScreenState kind="loading" />
+              refreshing ? null : (
+                <SkeletonRows kind="member" count={2} />
+              )
             ) : hasMore ? (
               <Button
                 variant="secondary"
@@ -245,179 +337,225 @@ const MemberList = () => {
           ) : null
         }
       />
-      <SafeAreaModal
+      <BottomSheet
+        key={focus ?? 'all-filters'}
+        onShow={() => {
+          setFilterSheetShown(true);
+          if (focus === groupLabel) openGroupSearch();
+        }}
         visible={filterOpen}
-        animationType="slide"
-        onRequestClose={() => setFilterOpen(false)}>
-        <ScreenLayout
-          scroll
-          edges={['top', 'left', 'right', 'bottom']}
-          header={
-            <PageHeader
-              title={t('domain.filters')}
-              onBack={() => setFilterOpen(false)}
-            />
-          }
-          footer={
-            <View style={domainStyles.row}>
-              <View style={domainStyles.cell}>
-                <Button
-                  variant="secondary"
-                  text={t('domain.all')}
-                  onPress={() => setDraft({})}
+        presentation="v2"
+        title={focus ?? t('domain.filters')}
+        onClose={() => setFilterOpen(false)}
+        scroll
+        onReset={
+          focus
+            ? undefined
+            : () => {
+                setDraft({});
+                setDraftGroup('all');
+              }
+        }
+        confirm={{
+          label: t('domain.apply'),
+          disabled: invalidRange,
+          onPress: () => {
+            setFilters(draft);
+            setGroup(draftGroup);
+            setFilterOpen(false);
+          },
+        }}>
+        {filterOpen && (
+          <>
+            {(!focus || focus === groupLabel) && (
+              <Field label={groupLabel}>
+                <V2FilterSearch
+                  label={t('domain.searchGroup')}
+                  value={
+                    draftGroup === 'all'
+                      ? undefined
+                      : options.find(option => option.value === draftGroup)
+                          ?.label
+                  }
+                  onPress={openGroupSearch}
                 />
-              </View>
-              <View style={domainStyles.cell}>
-                <Button
-                  text={t('domain.apply')}
-                  disabled={Boolean(
-                    (draft.birthFrom &&
-                      draft.birthTo &&
-                      draft.birthFrom > draft.birthTo) ||
-                      (draft.registeredFrom &&
-                        draft.registeredTo &&
-                        draft.registeredFrom > draft.registeredTo),
-                  )}
-                  onPress={() => {
-                    setFilters(draft);
-                    setFilterOpen(false);
-                  }}
-                />
-              </View>
-            </View>
-          }>
-          <SelectField
-            label={t('domain.officer')}
-            value={draft.officerIds || 'all'}
-            options={[{value: 'all', label: t('domain.all')}, ...officers]}
-            onChange={value =>
-              setDraft(prev => ({
-                ...prev,
-                officerIds: value === 'all' ? undefined : value,
-              }))
-            }
-          />
-          {officerError && (
-            <MainText color={colors.muted}>{t('common.error')}</MainText>
-          )}
-          <SelectField
-            label={t('domain.marriage')}
-            value={draft.marriageStatuses || 'all'}
-            options={['all', 'married', 'single', 'marriageNone'].map(
-              value => ({
-                value,
-                label:
-                  value === 'all'
-                    ? t('domain.all')
-                    : t(`domain.marriageValues.${value}`),
-              }),
+              </Field>
             )}
-            onChange={value =>
-              setDraft(prev => ({
-                ...prev,
-                marriageStatuses: value === 'all' ? undefined : value,
-              }))
-            }
-          />
-          <SelectField
-            label={t('domain.baptism')}
-            value={draft.baptismStatuses || 'all'}
-            options={[
-              'all',
-              'none',
-              'baptized',
-              'immersionBaptism',
-              'infantBaptism',
-              'catechumenate',
-              'confirmation',
-            ].map(value => ({
-              value,
-              label:
-                value === 'all'
-                  ? t('domain.all')
-                  : t(`domain.baptismValues.${value}`),
-            }))}
-            onChange={value =>
-              setDraft(prev => ({
-                ...prev,
-                baptismStatuses: value === 'all' ? undefined : value,
-              }))
-            }
-          />
-          {(
-            ['birthFrom', 'birthTo', 'registeredFrom', 'registeredTo'] as const
-          ).map(key => (
-            <Field
-              key={key}
-              label={`${t(
-                key.startsWith('birth')
-                  ? 'domain.birth'
-                  : 'domain.registeredAt',
-              )} · ${t(key.endsWith('From') ? 'domain.from' : 'domain.to')}`}>
-              <View style={domainStyles.row}>
-                <View style={domainStyles.cell}>
-                  {draft[key] ? (
-                    <DateField
-                      mode="date"
-                      value={getDateFromString(draft[key] || '') ?? new Date()}
-                      onChange={v =>
-                        setDraft(prev => ({
-                          ...prev,
-                          [key]: getDateStringFromDate(v),
-                        }))
-                      }
-                    />
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      text={t('common.select')}
-                      onPress={() =>
-                        setDraft(prev => ({
-                          ...prev,
-                          [key]: getDateStringFromDate(new Date()),
-                        }))
-                      }
-                    />
-                  )}
-                </View>
-                {draft[key] && (
-                  <Button
-                    width="auto"
-                    variant="secondary"
-                    text={t('domain.clearDate')}
-                    onPress={() =>
-                      setDraft(prev => ({...prev, [key]: undefined}))
-                    }
-                  />
+            {(!focus || focus === t('domain.officer')) && (
+              <SelectField
+                appearance="grouped"
+                initiallyOpen={
+                  filterSheetShown && focus === t('domain.officer')
+                }
+                label={t('domain.officer')}
+                loading={officersLoading && Boolean(churchId)}
+                value={draft.officerIds || 'all'}
+                options={[{value: 'all', label: t('domain.all')}, ...officers]}
+                onChange={value =>
+                  setDraft(prev => ({
+                    ...prev,
+                    officerIds: value === 'all' ? undefined : value,
+                  }))
+                }
+              />
+            )}
+            {(!focus || focus === t('domain.officer')) && officerError && (
+              <MainText color={colors.muted}>{t('common.error')}</MainText>
+            )}
+            {(!focus || focus === t('domain.marriage')) && (
+              <SelectField
+                appearance="grouped"
+                initiallyOpen={
+                  filterSheetShown && focus === t('domain.marriage')
+                }
+                label={t('domain.marriage')}
+                value={draft.marriageStatuses || 'all'}
+                options={['all', 'married', 'single', 'marriageNone'].map(
+                  value => ({
+                    value,
+                    label:
+                      value === 'all'
+                        ? t('domain.all')
+                        : t(`domain.marriageValues.${value}`),
+                  }),
                 )}
-              </View>
-            </Field>
-          ))}
-        </ScreenLayout>
-      </SafeAreaModal>
+                onChange={value =>
+                  setDraft(prev => ({
+                    ...prev,
+                    marriageStatuses: value === 'all' ? undefined : value,
+                  }))
+                }
+              />
+            )}
+            {(!focus || focus === t('domain.baptism')) && (
+              <SelectField
+                appearance="grouped"
+                initiallyOpen={
+                  filterSheetShown && focus === t('domain.baptism')
+                }
+                label={t('domain.baptism')}
+                value={draft.baptismStatuses || 'all'}
+                options={[
+                  'all',
+                  'none',
+                  'baptized',
+                  'immersionBaptism',
+                  'infantBaptism',
+                  'catechumenate',
+                  'confirmation',
+                ].map(value => ({
+                  value,
+                  label:
+                    value === 'all'
+                      ? t('domain.all')
+                      : t(`domain.baptismValues.${value}`),
+                }))}
+                onChange={value =>
+                  setDraft(prev => ({
+                    ...prev,
+                    baptismStatuses: value === 'all' ? undefined : value,
+                  }))
+                }
+              />
+            )}
+            {(
+              [
+                'birthFrom',
+                'birthTo',
+                'registeredFrom',
+                'registeredTo',
+              ] as const
+            )
+              .filter(
+                key =>
+                  !focus ||
+                  focus ===
+                    t(
+                      key.startsWith('birth')
+                        ? 'domain.birth'
+                        : 'domain.registeredAt',
+                    ),
+              )
+              .map(key => (
+                <Field
+                  key={key}
+                  label={`${t(
+                    key.startsWith('birth')
+                      ? 'domain.birth'
+                      : 'domain.registeredAt',
+                  )} · ${t(
+                    key.endsWith('From') ? 'domain.from' : 'domain.to',
+                  )}`}>
+                  <View style={domainStyles.row}>
+                    <View style={domainStyles.cell}>
+                      <DateField
+                        appearance="grouped"
+                        mode="date"
+                        value={getDateFromString(draft[key] || '')}
+                        onChange={v =>
+                          setDraft(prev => ({
+                            ...prev,
+                            [key]: getDateStringFromDate(v),
+                          }))
+                        }
+                        onClear={() =>
+                          setDraft(prev => ({...prev, [key]: undefined}))
+                        }
+                      />
+                    </View>
+                    {draft[key] && (
+                      <Button
+                        width="auto"
+                        variant="secondary"
+                        text={t('domain.clearDate')}
+                        onPress={() =>
+                          setDraft(prev => ({...prev, [key]: undefined}))
+                        }
+                      />
+                    )}
+                  </View>
+                </Field>
+              ))}
+            {invalidRange && (
+              <MainText color={colors.danger}>
+                {t('domain.invalidFilterRange')}
+              </MainText>
+            )}
+          </>
+        )}
+        {filterOpen && pickGroup && (
+          <HierarchySearchModal
+            title={t('domain.searchGroup')}
+            items={options}
+            selected={draftGroup}
+            onClose={() => setPickGroup(false)}
+            onSelect={setDraftGroup}
+            loading={groupsLoading}
+            error={groupError}
+            onRetry={retryGroups}
+          />
+        )}
+      </BottomSheet>
       <MemberDetail
         visible={!!detail}
         churchId={churchId}
         memberId={detail}
         onClose={() => setDetail(undefined)}
-        onDeleted={() => load(true)}
-        onEdit={m => {
-          setDetail(undefined);
-          setEdit(m);
-        }}
+        onPreview={member =>
+          setMembers(items =>
+            items.map(item =>
+              item.id === member.id ? {...item, ...member} : item,
+            ),
+          )
+        }
+        onDeleted={() => load(true, false, true)}
+        onUpdated={() => load(true, false, true)}
       />
       <MemberAdd
         visible={add}
         churchId={churchId}
         onClose={() => setAdd(false)}
-        onCreated={() => load(true)}
-      />
-      <MemberEdit
-        visible={!!edit}
-        churchId={churchId}
-        member={edit}
-        onClose={() => setEdit(null)}
-        onUpdated={() => load(true)}
+        onCreated={() => load(true, false, true)}
       />
     </ScreenLayout>
   );
@@ -425,7 +563,16 @@ const MemberList = () => {
 export default MemberList;
 
 const styles = StyleSheet.create({
-  filterRow: {flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md},
+  listContent: {paddingTop: floatingHeaderInset, paddingBottom: spacing.lg},
+  surface: {backgroundColor: colors.surface},
+  first: {
+    borderTopLeftRadius: radius.grouped,
+    borderTopRightRadius: radius.grouped,
+  },
+  last: {
+    borderBottomLeftRadius: radius.grouped,
+    borderBottomRightRadius: radius.grouped,
+  },
   list: {flex: 1},
   listEnd: {height: spacing.sm},
 });

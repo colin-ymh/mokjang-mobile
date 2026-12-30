@@ -1,3 +1,7 @@
+import {
+  AppToastHost,
+  AppToastProvider,
+} from '../components/atoms/common/popup/app-toast';
 import AuthStack from '../navigators/auth-stack';
 import {DefaultTheme, NavigationContainer} from '@react-navigation/native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
@@ -23,9 +27,12 @@ const Root = () => {
   return (
     <Provider store={Store}>
       <SafeAreaProvider>
-        <NavigationContainer theme={theme}>
-          <AuthStack />
-        </NavigationContainer>
+        <AppToastProvider>
+          <NavigationContainer theme={theme}>
+            <AuthStack />
+          </NavigationContainer>
+          <AppToastHost />
+        </AppToastProvider>
       </SafeAreaProvider>
     </Provider>
   );

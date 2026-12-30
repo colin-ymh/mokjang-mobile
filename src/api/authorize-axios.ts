@@ -1,114 +1,165 @@
 import axios from 'axios';
-import {IS_PRODUCTION, SERVER_URL, TEST_SERVER_URL} from '../constants/env';
-const API_URL = IS_PRODUCTION ? SERVER_URL : TEST_SERVER_URL;
+import {Platform} from 'react-native';
 import CookieManager from '@react-native-cookies/cookies';
+import {IS_PRODUCTION, SERVER_URL, TEST_SERVER_URL} from '../constants/env';
+import {CustomError} from './error/error';
+import store from '../redux/store';
+import {setUser} from '../redux/reducers/user-reducer';
+import {DEFAULT_USER} from '../constants/default/default';
 
-const authorizeAxios = axios.create({
-  baseURL: API_URL,
-  withCredentials: true, // ✅ 쿠키 자동 포함
-});
+const API_URL = IS_PRODUCTION ? SERVER_URL : TEST_SERVER_URL;
+const SESSION_COOKIE_AGE = 30 * 24 * 60 * 60 * 1000;
+const secure = API_URL.startsWith('https:');
+const authorizeAxios = axios.create({baseURL: API_URL, withCredentials: true});
+let generation = 0;
+let rotating: Promise<void> | undefined;
+let cookieWrites = Promise.resolve<unknown>(undefined);
 
-/**
- * ✅ 쿠키에 Access Token과 Refresh Token 저장
- */
-export async function setAuthorizationToken({
-  temporalToken,
-  accessToken,
-  refreshToken,
-}: {
+type Tokens = {
   temporalToken?: string;
   accessToken?: string;
   refreshToken?: string;
-}) {
-  try {
-    // ✅ Access Token 저장
-    if (accessToken) {
+};
+
+export async function hasAuthorizationSession() {
+  const cookies = await CookieManager.get(API_URL);
+  return Boolean(cookies?.MJAT?.value || cookies?.MJRT?.value);
+}
+
+const flush = () =>
+  Platform.OS === 'android' ? CookieManager.flush() : Promise.resolve();
+
+export function setAuthorizationToken(tokens: Tokens) {
+  const expires = new Date(Date.now() + SESSION_COOKIE_AGE).toISOString();
+  const write = async () => {
+    const {accessToken, refreshToken, temporalToken} = tokens;
+    if (accessToken)
       await CookieManager.set(API_URL, {
         name: 'MJAT',
         value: accessToken,
         path: '/',
-        secure: API_URL.startsWith('https:'),
-        httpOnly: false, // 클라이언트에서 접근 가능
+        secure,
+        httpOnly: true,
+        expires,
       });
-    }
-
-    // ✅ Refresh Token 저장
-    if (refreshToken) {
+    if (refreshToken)
       await CookieManager.set(API_URL, {
         name: 'MJRT',
         value: refreshToken,
         path: '/',
-        secure: API_URL.startsWith('https:'),
-        httpOnly: true, // 보안 강화를 위해 true
+        secure,
+        httpOnly: true,
+        expires,
       });
-    }
-
-    // ✅ Temporal Token 저장
-    if (temporalToken) {
+    if (temporalToken)
       await CookieManager.set(API_URL, {
         name: 'MJTT',
         value: temporalToken,
         path: '/',
-        secure: API_URL.startsWith('https:'),
-        httpOnly: false, // 필요에 따라 true로 설정 가능
+        secure,
+        httpOnly: true,
       });
+    await flush();
+  };
+  const pending = cookieWrites.then(write, write);
+  cookieWrites = pending;
+  return pending;
+}
+
+export async function clearAuthorizationSession() {
+  generation++;
+  // A refresh response can write native cookies even when its JS result is stale.
+  await rotating?.catch(() => {});
+  const clear = async () => {
+    for (const name of ['MJAT', 'MJRT', 'MJTT']) {
+      if (Platform.OS === 'ios') {
+        await CookieManager.clearByName(API_URL, name);
+      } else {
+        await CookieManager.set(API_URL, {
+          name,
+          value: '',
+          path: '/',
+          secure,
+          expires: new Date(0).toISOString(),
+        });
+      }
     }
-  } catch (error) {
-    throw error;
+    await flush();
+  };
+  const pending = cookieWrites.then(clear, clear);
+  cookieWrites = pending;
+  try {
+    await pending;
+  } finally {
+    store.dispatch(setUser(DEFAULT_USER));
   }
 }
 
-/**
- * ✅ Axios 응답 인터셉터: Access Token 만료 시 Refresh Token을 사용하여 재발급
- */
-authorizeAxios.interceptors.response.use(
-  response => response,
-  async error => {
-    const originalRequest = error.config;
-
-    // 401 + 아직 재시도 안 한 요청만 (재귀/무한루프 방지)
-    if (
-      error.response?.status === 401 &&
-      originalRequest &&
-      !originalRequest._retry &&
-      !String(originalRequest.url ?? '').includes('/auth/verification/') &&
-      !String(originalRequest.url ?? '').endsWith('/auth/sign-in')
-    ) {
-      originalRequest._retry = true;
-
-      try {
-        const cookies = await CookieManager.get(API_URL);
-        const refreshToken = cookies.MJRT?.value;
-        if (!refreshToken) {
-          await CookieManager.clearAll();
-          return Promise.reject(error);
-        }
-
-        // rotate 성공 시 응답 Set-Cookie로 새 MJAT가 네이티브 쿠키에 자동 반영됨.
-        const refreshResponse = await axios.post(
-          `${API_URL}/auth/token/rotate`,
-          {},
-          {withCredentials: true},
-        );
-
-        // 백엔드가 body로도 토큰을 주면 명시 저장(객체 형태로 전달 — 기존 버그 수정).
-        if (refreshResponse.data?.accessToken) {
-          await setAuthorizationToken({
-            accessToken: refreshResponse.data.accessToken,
-            refreshToken: refreshResponse.data.refreshToken,
-          });
-        }
-
-        // 갱신된 쿠키로 원 요청 재시도
-        return authorizeAxios(originalRequest);
-      } catch (refreshError) {
-        await CookieManager.clearAll();
-        return Promise.reject(refreshError);
-      }
+function refreshAuthorization() {
+  if (rotating) return rotating;
+  const version = generation;
+  rotating = (async () => {
+    const cookies = await CookieManager.get(API_URL);
+    if (!cookies?.MJRT?.value) return false;
+    const {data} = await axios.post(
+      `${API_URL}/auth/token/rotate`,
+      {},
+      {withCredentials: true, timeout: 15000},
+    );
+    if (version !== generation) return false;
+    const tokens: Tokens = data?.data ?? data ?? {};
+    if (tokens.accessToken || tokens.refreshToken) {
+      await setAuthorizationToken(tokens);
+    } else {
+      const updated = await CookieManager.get(API_URL);
+      if (version !== generation) return false;
+      await setAuthorizationToken({
+        accessToken: updated?.MJAT?.value,
+        refreshToken: updated?.MJRT?.value,
+      });
     }
+    return version === generation;
+  })()
+    .then(refreshed => {
+      if (!refreshed) throw new CustomError('No valid refresh session', 401);
+    })
+    .finally(() => {
+      rotating = undefined;
+    });
+  return rotating;
+}
 
-    return Promise.reject(error);
-  },
-);
+authorizeAxios.interceptors.response.use(undefined, async error => {
+  const request = error.config;
+  const url = String(request?.url ?? '');
+  if (
+    error.response?.status !== 401 ||
+    !request ||
+    request._retry ||
+    url.includes('/auth/verification/') ||
+    url.includes('/auth/mobile') ||
+    url.endsWith('/auth/sign-in')
+  )
+    throw error;
+
+  request._retry = true;
+  const version = generation;
+  try {
+    await refreshAuthorization();
+  } catch (reason) {
+    if (
+      version === generation &&
+      ((reason instanceof CustomError && reason.statusCode === 401) ||
+        (axios.isAxiosError(reason) &&
+          [401, 403].includes(reason.response?.status ?? 0)))
+    ) {
+      await clearAuthorizationSession();
+    }
+    if (reason instanceof CustomError) throw error;
+    throw reason;
+  }
+  if (version !== generation) throw error;
+  return authorizeAxios(request);
+});
 
 export default authorizeAxios;

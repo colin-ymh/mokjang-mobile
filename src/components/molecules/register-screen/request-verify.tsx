@@ -1,15 +1,9 @@
 import {useEffect, useState} from 'react';
+import {useTranslation} from 'react-i18next';
 import {useDispatch, useSelector} from 'react-redux';
-import {useNavigation} from '@react-navigation/native';
-import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {UserApi} from '../../../api/user/user.api';
 import {setAuthorizationToken} from '../../../api/authorize-axios';
 import {setUser} from '../../../redux/reducers/user-reducer';
-import {
-  AUTH_STACK,
-  AuthStackParams,
-} from '../../../constants/navigator/navigator';
-
 import Loading from '../../atoms/common/loading/loading';
 import ToastPopup from '../../atoms/common/popup/toast-popup';
 import {TOAST_DIRECTION} from '../../atoms/common/popup/toast-popup.view';
@@ -24,16 +18,10 @@ import {RootState} from '../../../redux/store';
 
 const RequestVerify = () => {
   const dispatch = useDispatch();
-  const navigation =
-    useNavigation<NativeStackNavigationProp<AuthStackParams>>();
+  const {t} = useTranslation();
   const {provider, providerId} = useSelector((state: RootState) => state.auth);
 
   const authApi = new AuthApi(false);
-
-  const [thrownError, setThrownError] = useState<Error | null>(null);
-  if (thrownError) {
-    throw thrownError;
-  }
 
   const [isErrorShown, setIsErrorShown] = useState<boolean>(false);
   const [errorText, setErrorText] = useState<string>(BLANK);
@@ -80,7 +68,7 @@ const RequestVerify = () => {
         setIsRequested(true);
       }
     } catch (error: any) {
-      showErrorAlert(error, '인증번호 요청 실패');
+      showErrorAlert(error, t('register.requestFailed'));
     }
   };
 
@@ -89,13 +77,16 @@ const RequestVerify = () => {
       const response = await authApi.getVerificationVerify({
         code: verifyNumber,
       });
-      if (response.data?.verified) {
-        setIsVerified(true);
+      if (!response.data?.verified) {
+        setErrorText(t('register.verifyFailed'));
+        setIsErrorShown(true);
+        return;
       }
-    } catch (error: any) {
+      setIsVerified(true);
+    } catch {
       setIsVerified(false);
       setIsErrorShown(true);
-      setErrorText(error instanceof Error ? error.message : String(error));
+      setErrorText(t('register.verifyFailed'));
     }
   };
 
@@ -115,9 +106,8 @@ const RequestVerify = () => {
       if (response.status === 201) {
         const login = await authApi.getMobileAuth({provider, providerId});
         if (!login.data.accessToken) {
-          throw new Error(
-            '가입 후 로그인에 실패했습니다. 다시 로그인해 주세요.',
-          );
+          showErrorAlert(undefined, t('register.signInFailed'));
+          return;
         }
         await setAuthorizationToken({
           accessToken: login.data.accessToken,
@@ -125,13 +115,9 @@ const RequestVerify = () => {
         });
         const userResponse = await new UserApi(false).getUser();
         dispatch(setUser(userResponse.data?.data ?? userResponse.data));
-        navigation.reset({
-          index: 0,
-          routes: [{name: AUTH_STACK.MAIN_BOTTOM_TAB.NAME}],
-        });
       }
     } catch (error) {
-      setThrownError(error instanceof Error ? error : new Error(String(error)));
+      showErrorAlert(error, t('register.failed'));
     } finally {
       setIsLoading(false);
     }

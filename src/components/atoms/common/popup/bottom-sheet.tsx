@@ -1,5 +1,13 @@
 import {ReactNode} from 'react';
-import {Pressable, StyleSheet, View} from 'react-native';
+import {
+  type DimensionValue,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import SafeAreaModal from '../layout/safe-area-modal';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
@@ -10,27 +18,71 @@ import {
   typography,
 } from '../../../../constants/style/tokens';
 import {MainText} from '../text/main-text';
-import Button from '../button/button';
+import V2IconButton from '../button/v2-icon-button';
 
 export default function BottomSheet({
   visible,
   title,
   onClose,
+  onDismiss,
+  onShow,
+  presentation = 'standard',
+  confirm,
+  onReset,
+  onDelete,
+  scroll = false,
+  tall = false,
+  minHeight,
+  prominentTitle = false,
   children,
 }: {
   visible: boolean;
   title: string;
   onClose: () => void;
+  onDismiss?: () => void;
+  onShow?: () => void;
   children: ReactNode;
+  presentation?: 'standard' | 'v2';
+  onReset?: () => void;
+  onDelete?: () => void;
+  confirm?: {
+    label: string;
+    onPress: () => void;
+    loading?: boolean;
+    disabled?: boolean;
+  };
+  scroll?: boolean;
+  tall?: boolean;
+  minHeight?: DimensionValue;
+  prominentTitle?: boolean;
 }) {
   const {t} = useTranslation();
+  const v2 = presentation === 'v2';
+  const content =
+    prominentTitle && title ? (
+      <>
+        <MainText
+          accessibilityRole="header"
+          fontSize={typography.sheetTitle}
+          fontWeight={700}>
+          {title}
+        </MainText>
+        {children}
+      </>
+    ) : (
+      children
+    );
   return (
     <SafeAreaModal
       visible={visible}
       transparent
       animationType="slide"
-      onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      onRequestClose={onClose}
+      onDismiss={onDismiss}
+      onShow={onShow}>
+      <KeyboardAvoidingView
+        style={[styles.overlay, v2 && styles.clearOverlay]}
+        behavior={v2 && Platform.OS === 'ios' ? 'height' : undefined}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
@@ -38,25 +90,80 @@ export default function BottomSheet({
         />
         <SafeAreaView
           edges={['bottom', 'left', 'right']}
-          style={styles.sheet}
+          style={[
+            styles.sheet,
+            tall && styles.tallSheet,
+            minHeight !== undefined && {minHeight},
+            v2 && styles.v2Sheet,
+            prominentTitle && styles.roomySheet,
+          ]}
           accessibilityViewIsModal>
           <View style={styles.header}>
-            <MainText
-              fontSize={typography.section}
-              fontWeight={600}
-              style={styles.title}>
-              {title}
-            </MainText>
-            <Button
-              width="auto"
-              variant="secondary"
-              text={t('common.close')}
+            <V2IconButton
+              icon="close"
+              label={t('common.close')}
               onPress={onClose}
             />
+            {prominentTitle ? (
+              <View style={styles.title} />
+            ) : (
+              <MainText
+                accessibilityRole="header"
+                style={[
+                  styles.title,
+                  (onReset || onDelete) && styles.titleWithActions,
+                ]}
+                fontSize={typography.section}
+                fontWeight={v2 ? 700 : 600}>
+                {title}
+              </MainText>
+            )}
+            {onReset && (
+              <V2IconButton
+                icon="retry"
+                label={t('domain.resetAttendanceFilters')}
+                onPress={onReset}
+              />
+            )}
+            {v2 && onDelete && (
+              <V2IconButton
+                icon="trash"
+                label={t('domain.delete')}
+                onPress={onDelete}
+                disabled={confirm?.loading}
+                destructive
+              />
+            )}
+            {v2 && confirm ? (
+              <V2IconButton
+                icon="check"
+                label={confirm.label}
+                onPress={confirm.onPress}
+                loading={confirm.loading}
+                disabled={confirm.disabled}
+                emphasis
+              />
+            ) : (
+              <View style={styles.emptyAction} />
+            )}
           </View>
-          {children}
+          {scroll ? (
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              showsHorizontalScrollIndicator={false}
+              style={styles.scroll}
+              contentContainerStyle={[
+                styles.body,
+                prominentTitle && styles.roomyBody,
+              ]}
+              keyboardShouldPersistTaps="handled">
+              {content}
+            </ScrollView>
+          ) : (
+            content
+          )}
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaModal>
   );
 }
@@ -72,8 +179,23 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.panel,
     padding: spacing.page,
     maxHeight: '85%',
+    flexShrink: 1,
     gap: spacing.md,
   },
+  tallSheet: {minHeight: '64%'},
+  clearOverlay: {backgroundColor: 'transparent'},
+  v2Sheet: {
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    borderColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  title: {flex: 1, textAlign: 'center'},
+  titleWithActions: {textAlign: 'left'},
+  emptyAction: {width: 44},
+  roomySheet: {padding: spacing.xl, gap: spacing.lg},
+  roomyBody: {gap: spacing.lg},
+  scroll: {flexShrink: 1},
+  body: {gap: spacing.lg},
   header: {flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
-  title: {flex: 1},
 });

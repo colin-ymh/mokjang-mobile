@@ -1,0 +1,1 @@
+export const CONCEALED_MEMBER_VALUE = 'CONCEALED';

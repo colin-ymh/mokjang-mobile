@@ -6,7 +6,7 @@ import {MainText} from '../../atoms/common/text/main-text';
 import Button from '../../atoms/common/button/button';
 import {getIsWellFormedMobilePhone} from '../../../utils/check';
 import {getMinuteFromSecond} from '../../../utils/date';
-import {BLUE} from '../../../constants/style/color';
+import {colors, spacing, typography} from '../../../constants/style/tokens';
 import CheckButton from '../../atoms/common/button/check-button';
 
 type RequestVerifyViewProps = {
@@ -48,12 +48,22 @@ const RequestVerifyView = ({
 
   return (
     <View style={styles.container}>
+      <View style={styles.intro}>
+        <MainText
+          accessibilityRole="header"
+          fontSize={typography.title}
+          fontWeight={700}>
+          {t('register.title')}
+        </MainText>
+        <MainText color={colors.muted}>{t('register.description')}</MainText>
+      </View>
       <View style={styles.row}>
         <View style={styles.title}>
           <MainText>{t('name')}</MainText>
         </View>
         <View style={styles.inputContainer}>
           <BorderInput
+            accessibilityLabel={t('name')}
             value={name}
             onChangeText={onChangeName}
             readOnly={isRequested}
@@ -68,6 +78,7 @@ const RequestVerifyView = ({
         </View>
         <View style={styles.inputContainer}>
           <BorderInput
+            accessibilityLabel={t('mobilePhone')}
             value={mobilePhone}
             onChangeText={onChangeMobilePhone}
             readOnly={isRequested}
@@ -75,9 +86,9 @@ const RequestVerifyView = ({
           />
         </View>
         <Button
-          width={60}
-          height={40}
-          text={t('request')}
+          width="auto"
+          height={44}
+          text={t('register.sendCode')}
           disabled={
             !name.trim() ||
             !getIsWellFormedMobilePhone(mobilePhone) ||
@@ -94,6 +105,7 @@ const RequestVerifyView = ({
         </View>
         <View style={styles.inputContainer}>
           <BorderInput
+            accessibilityLabel={t('verifyNumber')}
             value={verifyNumber}
             onChangeText={onChangeVerifyNumber}
             readOnly={isVerified}
@@ -101,9 +113,9 @@ const RequestVerifyView = ({
           />
         </View>
         <Button
-          width={60}
-          height={40}
-          text={t('verify')}
+          width="auto"
+          height={44}
+          text={t('register.verifyCode')}
           disabled={!isRequested || verifyNumber.length !== 6 || isVerified}
           onPress={onPressVerify}
         />
@@ -118,8 +130,8 @@ const RequestVerifyView = ({
       </View>
 
       <View style={styles.consentContainer}>
-        <MainText fontSize={14} color={BLUE.DEFAULT}>
-          개인정보 수집 및 이용 동의
+        <MainText style={styles.consentLabel} fontSize={typography.secondary}>
+          {t('register.privacyConsent')}
         </MainText>
         <CheckButton value={isConsent} onChange={onChangeConsent} />
       </View>
@@ -127,7 +139,7 @@ const RequestVerifyView = ({
       <Button
         onPress={onPressDone}
         height={40}
-        text={t('button.register')}
+        text={t('register.createAccount')}
         disabled={!isConsent || !isVerified}
       />
     </View>
@@ -140,8 +152,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: 'center',
-    gap: 10,
+    gap: spacing.md,
   },
+  intro: {gap: spacing.sm, marginBottom: spacing.md},
 
   row: {
     flexDirection: 'row',
@@ -158,7 +171,8 @@ const styles = StyleSheet.create({
   },
 
   inputContainer: {
-    flexGrow: 1,
+    flex: 1,
+    minWidth: 0,
   },
 
   timeContainer: {
@@ -174,6 +188,7 @@ const styles = StyleSheet.create({
     height: 0,
   },
 
+  consentLabel: {flex: 1},
   consentContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',

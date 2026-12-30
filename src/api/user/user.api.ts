@@ -42,7 +42,7 @@ export class UserApi {
     } catch (serverError: any) {
       if (serverError.response) {
         const {message, error, statusCode} = serverError.response.data;
-        throw new CustomError(message, error, statusCode);
+        throw new CustomError(message, statusCode, error);
       } else {
         throw new CustomError(
           '알 수 없는 에러가 발생했습니다',
@@ -68,7 +68,7 @@ export class UserApi {
     } catch (serverError: any) {
       if (serverError.response) {
         const {message, error, statusCode} = serverError.response.data;
-        throw new CustomError(message, error, statusCode);
+        throw new CustomError(message, statusCode, error);
       } else {
         throw new CustomError(
           '알 수 없는 에러가 발생했습니다',
@@ -92,7 +92,7 @@ export class UserApi {
     } catch (serverError: any) {
       if (serverError.response) {
         const {message, error, statusCode} = serverError.response.data;
-        throw new CustomError(message, error, statusCode);
+        throw new CustomError(message, statusCode, error);
       } else {
         throw new CustomError(
           '알 수 없는 에러가 발생했습니다',
@@ -116,7 +116,7 @@ export class UserApi {
     } catch (serverError: any) {
       if (serverError.response) {
         const {message, error, statusCode} = serverError.response.data;
-        throw new CustomError(message, error, statusCode);
+        throw new CustomError(message, statusCode, error);
       } else {
         throw new CustomError(
           '알 수 없는 에러가 발생했습니다',
@@ -139,7 +139,7 @@ export class UserApi {
     } catch (serverError: any) {
       if (serverError.response) {
         const {message, error, statusCode} = serverError.response.data;
-        throw new CustomError(message, error, statusCode);
+        throw new CustomError(message, statusCode, error);
       } else {
         throw new CustomError(
           '알 수 없는 에러가 발생했습니다',
@@ -167,7 +167,7 @@ export class UserApi {
     } catch (serverError: any) {
       if (serverError.response) {
         const {message, error, statusCode} = serverError.response.data;
-        throw new CustomError(message, error, statusCode);
+        throw new CustomError(message, statusCode, error);
       } else {
         throw new CustomError(
           '알 수 없는 에러가 발생했습니다',

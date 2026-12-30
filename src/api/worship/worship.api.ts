@@ -19,7 +19,15 @@ const throwCustom = (serverError: any): never => {
   throw new CustomError('알 수 없는 에러가 발생했습니다', 500, 'Unknown Error');
 };
 
-// 예배 정의는 읽기전용 (생성/수정/삭제는 웹 관리자 전용).
+export type WorshipOrder = 'title' | 'worshipDay';
+
+export type WorshipInput = {
+  title: string;
+  description: string;
+  worshipDay: number;
+  repeatPeriod: number;
+  worshipTargetGroupIds: string[];
+};
 export class WorshipApi {
   private _url: string;
 
@@ -32,9 +40,11 @@ export class WorshipApi {
     churchId: number;
     page?: number;
     take?: number;
+    order?: WorshipOrder;
+    orderDirection?: 'ASC' | 'DESC';
   }): Promise<AxiosResponse> => {
-    const {churchId, page = 1, take = 20} = params;
-    const query = buildQuery({page, take});
+    const {churchId, page = 1, take = 20, order, orderDirection} = params;
+    const query = buildQuery({page, take, order, orderDirection});
     const url = `${this._url}/churches/${churchId}/worships?${query}`;
     try {
       return await authorizeAxios.get(url);
@@ -42,6 +52,19 @@ export class WorshipApi {
       return throwCustom(e);
     }
   };
+
+  private worshipUrl(churchId: number) {
+    return `${this._url}/churches/${churchId}/worships`;
+  }
+
+  public createWorship = (churchId: number, input: WorshipInput) =>
+    authorizeAxios.post(this.worshipUrl(churchId), input);
+
+  public editWorship = (churchId: number, id: string, input: WorshipInput) =>
+    authorizeAxios.patch(`${this.worshipUrl(churchId)}/${id}`, input);
+
+  public deleteWorship = (churchId: number, id: string) =>
+    authorizeAxios.delete(`${this.worshipUrl(churchId)}/${id}`);
 
   public getStatistics = async ({
     churchId,
@@ -56,7 +79,9 @@ export class WorshipApi {
   }) => {
     const url = `${this._url}/churches/${churchId}/worships/${worshipId}/statistics`;
     return authorizeAxios.get<{
-      attendanceRate: {period: number};
+      attendanceRate: {period: number; overall?: number};
+      memberCount?: number;
+      attendanceCheckRate?: number;
     }>(url, {params});
   };
 

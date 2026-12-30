@@ -12,6 +12,8 @@
 		75A724400D9EA827AEB1C642 /* libPods-MokjangMobile.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 6B8806CD57BD571781543CB8 /* libPods-MokjangMobile.a */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
+		A5D6F24714F448B1A46A3801 /* NativeGlassViewManager.m in Sources */ = {isa = PBXBuildFile; fileRef = A5D6F24714F448B1A46A3802 /* NativeGlassViewManager.m */; };
+		B75F764F144041B28FA30E11 /* EkklyOrganizationHaptics.m in Sources */ = {isa = PBXBuildFile; fileRef = B75F764F144041B28FA30E12 /* EkklyOrganizationHaptics.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -23,6 +25,8 @@
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = MokjangMobile/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = MokjangMobile/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		8A6C23A6F79B0953FB44F530 /* Pods-MokjangMobile.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MokjangMobile.release.xcconfig"; path = "Target Support Files/Pods-MokjangMobile/Pods-MokjangMobile.release.xcconfig"; sourceTree = "<group>"; };
+		A5D6F24714F448B1A46A3802 /* NativeGlassViewManager.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MokjangMobile/NativeGlassViewManager.m; sourceTree = "<group>"; };
+		B75F764F144041B28FA30E12 /* EkklyOrganizationHaptics.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = MokjangMobile/EkklyOrganizationHaptics.m; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		FF0223B060353469052FAAFC /* Pods-MokjangMobile.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-MokjangMobile.debug.xcconfig"; path = "Target Support Files/Pods-MokjangMobile/Pods-MokjangMobile.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -44,6 +48,8 @@
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
+				A5D6F24714F448B1A46A3802 /* NativeGlassViewManager.m */,
+				B75F764F144041B28FA30E12 /* EkklyOrganizationHaptics.m */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -137,9 +143,10 @@
 			};
 			buildConfigurationList = 83CBB9FA1A601CBA00E9B192 /* Build configuration list for PBXProject "MokjangMobile" */;
 			compatibilityVersion = "Xcode 12.0";
-			developmentRegion = en;
+			developmentRegion = ko;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				ko,
 				en,
 				Base,
 			);
@@ -247,6 +254,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
+				A5D6F24714F448B1A46A3801 /* NativeGlassViewManager.m in Sources */,
+				B75F764F144041B28FA30E11 /* EkklyOrganizationHaptics.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,8 +1,9 @@
-import {ActivityIndicator, StyleSheet, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {colors, spacing} from '../../../../constants/style/tokens';
 import {MainText} from '../text/main-text';
 import Button from '../button/button';
+import {SkeletonRows} from './skeleton';
 export default function ScreenState({
   kind,
   message,
@@ -13,9 +14,9 @@ export default function ScreenState({
   onRetry?: () => void;
 }) {
   const {t} = useTranslation();
+  if (kind === 'loading') return <SkeletonRows kind="record" count={2} />;
   return (
     <View style={styles.container} accessibilityLiveRegion="polite">
-      {kind === 'loading' && <ActivityIndicator color={colors.primary} />}
       <MainText color={colors.muted}>{message ?? t(`common.${kind}`)}</MainText>
       {kind === 'error' && onRetry && (
         <Button

@@ -1,12 +1,35 @@
-import {useEffect, useState} from 'react';
-import {getChurchGroupOptions, GroupOption} from '../api/member/group.api';
+import {subscribeToOrganizationChanges} from '../api/management/management.api';
+import {useEffect, useRef, useState} from 'react';
+import {
+  getChurchGroupOptions,
+  GroupOption,
+  toChurchGroupOptions,
+} from '../api/member/group.api';
 export default function useChurchGroups(churchId?: number) {
   const [groups, setGroups] = useState<GroupOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const latestRequest = useRef(0);
+  useEffect(
+    () =>
+      subscribeToOrganizationChanges((updated, confirmedRows) => {
+        if (updated !== churchId) return;
+        if (!confirmedRows) {
+          setAttempt(value => value + 1);
+          return;
+        }
+        latestRequest.current++;
+        setGroups(toChurchGroupOptions(confirmedRows));
+        setLoading(false);
+        setError(false);
+      }),
+    [churchId],
+  );
   useEffect(() => {
     let active = true;
+    const request = ++latestRequest.current;
+    const isCurrent = () => active && request === latestRequest.current;
     setGroups([]);
     setError(false);
     if (!churchId) {
@@ -16,13 +39,13 @@ export default function useChurchGroups(churchId?: number) {
     setLoading(true);
     getChurchGroupOptions(churchId)
       .then(value => {
-        if (active) setGroups(value);
+        if (isCurrent()) setGroups(value);
       })
       .catch(() => {
-        if (active) setError(true);
+        if (isCurrent()) setError(true);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (isCurrent()) setLoading(false);
       });
     return () => {
       active = false;

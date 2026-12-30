@@ -1,161 +1,148 @@
-import {View, Text, StyleSheet, Pressable, Image} from 'react-native';
-
-
 import {
-  getGoogleLoginText,
-  getKakaoLoginText,
-  getNaverLoginText,
+  ActivityIndicator,
+  Image,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import {useTranslation} from 'react-i18next';
+import {AUTH} from '../../../api/auth/auth.api';
+import {
   GOOGLE_BACKGROUND_COLOR,
-  GOOGLE_BORDER_COLOR,
-  GOOGLE_BORDER_OPACITY,
   KAKAO_BACKGROUND_COLOR,
-  KAKAO_BORDER_COLOR,
-  KAKAO_BORDER_OPACITY,
-  KAKAO_BORDER_RADIUS,
   NAVER_BACKGROUND_COLOR,
 } from '../../../constants/auth';
-
+import {
+  colors,
+  radius,
+  spacing,
+  typography,
+} from '../../../constants/style/tokens';
+import ScreenLayout from '../../atoms/common/layout/screen-layout';
 import {MainText} from '../../atoms/common/text/main-text';
-import {AUTH} from '../../../api/auth/auth.api';
-import {BLACK, GRAY, WHITE} from '../../../constants/style/color';
+import {providerIcons} from './provider-icons';
+import {brandLogo} from './brand-logo';
 
-import Kakao from '../../../../public/png/kakao-logo.png';
-import Naver from '../../../../public/png/naver-logo.png';
-import Google from '../../../../public/png/google-logo.png';
-import {LOCALE} from '../../../constants/common';
+const providers = [
+  {
+    id: AUTH.KAKAO,
+    key: 'kakao',
+    background: KAKAO_BACKGROUND_COLOR,
+    text: colors.text,
+  },
+  {
+    id: AUTH.NAVER,
+    key: 'naver',
+    background: NAVER_BACKGROUND_COLOR,
+    text: colors.text,
+  },
+  {
+    id: AUTH.GOOGLE,
+    key: 'google',
+    background: GOOGLE_BACKGROUND_COLOR,
+    text: colors.text,
+  },
+] as const;
 
-type LoginViewProps = {
+export default function LoginView({
+  onPressItem,
+  pending,
+}: {
   onPressItem: (provider: AUTH) => void;
-};
-type OAuthButtonProps = {
-  icon: any;
-  text: string;
-  onPress: () => void;
-  backgroundColor: string;
-  borderColor?: string;
-  borderOpacity?: number;
-  borderRadius?: number;
-  textColor?: string;
-};
-
-const OAuthButton = ({
-                       icon,
-                       text,
-                       onPress,
-                       backgroundColor,
-                       borderColor,
-                       borderOpacity = 1,
-                       borderRadius = 12,
-                       textColor = BLACK,
-                     }: OAuthButtonProps) => {
-
-  const hexToRgba = (hex: string, opacity = 1) => {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
-  };
-
+  pending?: AUTH;
+}) {
+  const {t} = useTranslation();
   return (
-    <Pressable
-      onPress={onPress}
-      style={[
-        styles.oauthItem,
-        {
-          backgroundColor,
-          borderRadius,
-          borderColor: borderColor
-            ? hexToRgba(borderColor, borderOpacity)
-            : 'transparent',
-          borderWidth: borderColor ? 1 : 0,
-        },
-      ]}>
-      <Image source={icon} style={styles.icon} />
-      <Text style={[styles.oauthText, {color: textColor}]}>{text}</Text>
-    </Pressable>
-  );
-};
-
-
-const LoginView = ({onPressItem}: LoginViewProps) => {
-  const locale = LOCALE.KO
-
-  return (
-    <View style={styles.container}>
-      <MainText fontSize={24} fontWeight={700}>
-        로그인
-      </MainText>
-
-      <View style={styles.list}>
-        {/* 카카오 */}
-        <OAuthButton
-          backgroundColor={KAKAO_BACKGROUND_COLOR}
-          borderColor={KAKAO_BORDER_COLOR}
-          borderOpacity={KAKAO_BORDER_OPACITY}
-          borderRadius={KAKAO_BORDER_RADIUS}
-          onPress={() => onPressItem(AUTH.KAKAO)}
-          icon={Kakao}
-          text={getKakaoLoginText(locale)}
-        />
-
-        {/* 네이버 */}
-        <OAuthButton
-          backgroundColor={NAVER_BACKGROUND_COLOR}
-          onPress={() => onPressItem(AUTH.NAVER)}
-          icon={Naver}
-          text={getNaverLoginText(locale)}
-          textColor={WHITE}
-        />
-
-        {/* 구글 */}
-        <OAuthButton
-          backgroundColor={GOOGLE_BACKGROUND_COLOR}
-          borderColor={GOOGLE_BORDER_COLOR}
-          borderOpacity={GOOGLE_BORDER_OPACITY}
-          onPress={() => onPressItem(AUTH.GOOGLE)}
-          icon={Google}
-          text={getGoogleLoginText(locale)}
-          textColor={BLACK}
-        />
+    <ScreenLayout
+      grouped
+      scroll
+      contentStyle={styles.screen}
+      edges={['top', 'bottom', 'left', 'right']}>
+      <View style={styles.container}>
+        <View style={styles.heading}>
+          <Image
+            accessibilityLabel="ekkly"
+            source={{uri: brandLogo}}
+            fadeDuration={0}
+            style={styles.brand}
+          />
+          <MainText
+            accessibilityRole="header"
+            fontSize={typography.detailTitle}
+            fontWeight={700}
+            style={styles.title}>
+            {t('login.title')}
+          </MainText>
+        </View>
+        <View style={styles.actions}>
+          {providers.map(({id, key, background, text}) => (
+            <Pressable
+              key={id}
+              accessibilityRole="button"
+              accessibilityState={{
+                busy: pending === id,
+                disabled: pending !== undefined,
+              }}
+              disabled={pending !== undefined}
+              onPress={() => onPressItem(id)}
+              style={({pressed}) => [
+                styles.button,
+                {backgroundColor: background},
+                key === 'google' && styles.outline,
+                (pressed || (pending !== undefined && pending !== id)) &&
+                  styles.inactive,
+              ]}>
+              {pending === id ? (
+                <ActivityIndicator color={text} style={styles.logo} />
+              ) : (
+                <Image
+                  accessible={false}
+                  source={{uri: providerIcons[key]}}
+                  fadeDuration={0}
+                  style={styles.logo}
+                />
+              )}
+              <MainText
+                color={text}
+                fontSize={typography.body}
+                fontWeight={600}>
+                {t(`login.${key}`)}
+              </MainText>
+            </Pressable>
+          ))}
+        </View>
       </View>
-
-      <MainText fontSize={16} color={GRAY.DARK}>
-        소셜 계정으로 간편하게 로그인하세요
-      </MainText>
-    </View>
+    </ScreenLayout>
   );
-};
-
-export default LoginView;
+}
 
 const styles = StyleSheet.create({
+  screen: {flexGrow: 1},
   container: {
-    flex: 1,
-    padding: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: WHITE,
-    gap: 30,
-  },
-  list: {
+    flexGrow: 1,
     width: '100%',
-    gap: 16,
+    maxWidth: 420,
+    alignSelf: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xxl,
+    gap: spacing.xxl + spacing.lg,
   },
-  oauthItem: {
-    height: 50,
-    paddingHorizontal: 20,
+  brand: {width: 104, height: 40, resizeMode: 'contain'},
+  heading: {gap: spacing.xxl + spacing.sm},
+  title: {lineHeight: 40},
+  actions: {gap: spacing.lg},
+
+  button: {
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.control,
   },
-  oauthText: {
-    fontSize: 18,
-    marginLeft: 12,
-    fontWeight: '500',
-  },
-  icon: {
-    width: 18,
-    height: 18,
-    resizeMode: 'contain',
-  },
+  outline: {borderColor: colors.border, borderWidth: 1},
+  inactive: {opacity: 0.7},
+  logo: {width: 20, height: 20, resizeMode: 'contain'},
 });
