@@ -179,6 +179,7 @@ export default function MemberForm({
     <Field label={label}>
       <BorderInput
         accessibilityLabel={label}
+        testID={`member-field-${key}`}
         placeholder={t(`placeholder.${key}`)}
         value={concealed(form[key]) ? t('domain.privateInfo') : form[key] || ''}
         readOnly={concealed(form[key])}
@@ -212,6 +213,7 @@ export default function MemberForm({
       presentationStyle={member ? 'overFullScreen' : 'fullScreen'}
       onRequestClose={onClose}>
       <ScreenLayout
+        width="form"
         grouped
         scroll
         edges={['top', 'left', 'right', 'bottom']}

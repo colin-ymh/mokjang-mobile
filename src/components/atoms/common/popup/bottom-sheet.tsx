@@ -12,11 +12,13 @@ import SafeAreaModal from '../layout/safe-area-modal';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
 import {
+  adaptive,
   colors,
   radius,
   spacing,
   typography,
 } from '../../../../constants/style/tokens';
+import {useAdaptiveLayout} from '../layout/adaptive-layout';
 import {MainText} from '../text/main-text';
 import V2IconButton from '../button/v2-icon-button';
 
@@ -57,6 +59,7 @@ export default function BottomSheet({
   prominentTitle?: boolean;
 }) {
   const {t} = useTranslation();
+  const {rail} = useAdaptiveLayout();
   const v2 = presentation === 'v2';
   const content =
     prominentTitle && title ? (
@@ -76,12 +79,16 @@ export default function BottomSheet({
     <SafeAreaModal
       visible={visible}
       transparent
-      animationType="slide"
+      animationType={rail ? 'fade' : 'slide'}
       onRequestClose={onClose}
       onDismiss={onDismiss}
       onShow={onShow}>
       <KeyboardAvoidingView
-        style={[styles.overlay, v2 && styles.clearOverlay]}
+        style={[
+          styles.overlay,
+          v2 && !rail && styles.clearOverlay,
+          rail && styles.centered,
+        ]}
         behavior={v2 && Platform.OS === 'ios' ? 'height' : undefined}>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -96,6 +103,7 @@ export default function BottomSheet({
             minHeight !== undefined && {minHeight},
             v2 && styles.v2Sheet,
             prominentTitle && styles.roomySheet,
+            rail && styles.panel,
           ]}
           accessibilityViewIsModal>
           <View style={styles.header}>
@@ -182,6 +190,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     gap: spacing.md,
   },
+  centered: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.page,
+  },
+  panel: {width: '100%', maxWidth: adaptive.sheet, borderRadius: radius.sheet},
   tallSheet: {minHeight: '64%'},
   clearOverlay: {backgroundColor: 'transparent'},
   v2Sheet: {

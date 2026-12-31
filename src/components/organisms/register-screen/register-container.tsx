@@ -1,23 +1,20 @@
-import {View, StyleSheet} from 'react-native';
-
-import {GRAY} from '../../../constants/style/color';
+import {StyleSheet} from 'react-native';
+import ScreenLayout from '../../atoms/common/layout/screen-layout';
 import RequestVerify from '../../molecules/register-screen/request-verify';
 
-const RegisterContainer = () => {
+export default function RegisterContainer() {
   return (
-    <View style={styles.container}>
+    <ScreenLayout
+      grouped
+      scroll
+      width="auth"
+      edges={['top', 'bottom', 'left', 'right']}
+      contentStyle={styles.content}>
       <RequestVerify />
-    </View>
+    </ScreenLayout>
   );
-};
-
-export default RegisterContainer;
+}
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: GRAY.SIDE_BAR,
-    justifyContent: 'center',
-    padding: 20,
-  },
+  content: {flexGrow: 1, justifyContent: 'center'},
 });

@@ -8,8 +8,13 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import {SafeAreaView, Edge} from 'react-native-safe-area-context';
 import {
+  SafeAreaView,
+  Edge,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+import {
+  adaptive,
   colors,
   control,
   spacing,
@@ -20,6 +25,7 @@ import Button from '../button/button';
 import V2IconButton from '../button/v2-icon-button';
 import useScrollToTopButton from '../../../../hooks/use-scroll-to-top-button';
 import {useTranslation} from 'react-i18next';
+import {useAdaptiveLayout} from './adaptive-layout';
 
 export const PageHeader = ({
   title,
@@ -67,6 +73,7 @@ type Props = {
   footer?: ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
   scroll?: boolean;
+  width?: 'content' | 'form' | 'picker' | 'auth';
   grouped?: boolean;
   edges?: Edge[];
   scrollToTop?: {visible: boolean; onPress: () => void};
@@ -78,10 +85,21 @@ export default function ScreenLayout({
   footer,
   contentStyle,
   scroll = false,
+  width = 'content',
   grouped = false,
   scrollToTop,
-  edges = ['top', 'left', 'right'],
+  edges,
 }: Props) {
+  const {rail} = useAdaptiveLayout();
+  const {top} = useSafeAreaInsets();
+  const safeEdges: Edge[] =
+    edges ??
+    (rail ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']);
+  // iPad's window controls sit inside the app window when the top inset is zero.
+  const windowControlInset =
+    Platform.OS === 'ios' && Platform.isPad && safeEdges.includes('top')
+      ? Math.max(0, adaptive.windowControls - top)
+      : 0;
   const scrollRef = useRef<ScrollView>(null);
   const scrollOffset = useRef(0);
   const {t} = useTranslation();
@@ -129,9 +147,14 @@ export default function ScreenLayout({
   );
   const container = [styles.container, grouped && styles.grouped];
   return (
-    <SafeAreaView edges={edges} style={container}>
+    <SafeAreaView
+      edges={safeEdges}
+      style={[
+        container,
+        windowControlInset > 0 && {paddingTop: windowControlInset},
+      ]}>
       <KeyboardAvoidingView
-        style={container}
+        style={[container, styles.column, {maxWidth: adaptive[width]}]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {header}
         {scroll ? (
@@ -189,6 +212,7 @@ export default function ScreenLayout({
 }
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.surface},
+  column: {width: '100%', alignSelf: 'center'},
   body: {flex: 1},
   scrollAction: {
     position: 'absolute',

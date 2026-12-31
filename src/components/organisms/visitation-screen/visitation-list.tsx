@@ -1,3 +1,7 @@
+import {
+  AdaptivePanes,
+  useAdaptiveLayout,
+} from '../../atoms/common/layout/adaptive-layout';
 import StatusDot from '../../atoms/common/state/status-dot';
 import {getTaskStatusColor} from '../../../constants/style/task-status-color';
 import {getMemberDisplayName} from '../../../utils/member-display-name';
@@ -49,6 +53,7 @@ function CardSeparator() {
 
 export default function VisitationList() {
   const {t} = useTranslation();
+  const {split, listWidth} = useAdaptiveLayout();
   const listRef = useRef<FlatList<Visitation>>(null);
   const scrollToTop = useScrollToTopButton(() =>
     listRef.current?.scrollToOffset({offset: 0, animated: true}),
@@ -155,270 +160,280 @@ export default function VisitationList() {
     draft?.from && draft.to && draft.from > draft.to,
   );
   return (
-    <ScreenLayout
-      scrollToTop={scrollToTop}
-      grouped
-      floatingHeader={
-        <V2ListSearch
-          label={t('domain.searchVisitation')}
-          placeholder={t('domain.searchVisitation')}
-          value={search}
-          onChange={setSearch}
-          onSearch={() => setQuery(search.trim())}
-          onFilter={() => openFilters()}
-          onAdd={() => setAdd(true)}
-          addLabel={t('domain.addVisitation')}
+    <AdaptivePanes
+      split={split && !!detail}
+      listWidth={listWidth}
+      detail={
+        <VisitationDetail
+          visible={!!detail}
+          inline={split}
+          churchId={churchId}
+          visitationId={detail}
+          onClose={() => setDetail(undefined)}
+          onPreview={visit =>
+            setVisits(items =>
+              items.map(item => (item.id === visit.id ? visit : item)),
+            )
+          }
+          onDeleted={() => load(true, false, true)}
+          onUpdated={() => load(true, false, true)}
         />
       }>
-      <FlatList
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-        ref={listRef}
-        onScroll={scrollToTop.onScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <View>
-            <View style={styles.orderRow}>
-              <V2Order
-                label={t('domain.dateOrder')}
-                ascending={sort === 'ASC'}
-                onPress={() => setSort(v => (v === 'ASC' ? 'DESC' : 'ASC'))}
+      <ScreenLayout
+        scrollToTop={scrollToTop}
+        grouped
+        floatingHeader={
+          <V2ListSearch
+            label={t('domain.searchVisitation')}
+            placeholder={t('domain.searchVisitation')}
+            value={search}
+            onChange={setSearch}
+            onSearch={() => setQuery(search.trim())}
+            onFilter={() => openFilters()}
+            onAdd={() => setAdd(true)}
+            addLabel={t('domain.addVisitation')}
+          />
+        }>
+        <FlatList
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
+          ref={listRef}
+          onScroll={scrollToTop.onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <View>
+              <View style={styles.orderRow}>
+                <V2Order
+                  label={t('domain.dateOrder')}
+                  ascending={sort === 'ASC'}
+                  onPress={() => setSort(v => (v === 'ASC' ? 'DESC' : 'ASC'))}
+                />
+              </View>
+              <V2AppliedFilters
+                onEdit={openFilters}
+                items={[
+                  !!manager && {
+                    label: t('domain.assignee'),
+                    value: getMemberDisplayName(manager),
+                    leading: (
+                      <Avatar uri={manager.profileImageUrl} size={spacing.lg} />
+                    ),
+                  },
+                  status !== 'all' && {
+                    label: t('domain.status'),
+                    value: t(`domain.statuses.${status}`),
+                    leading: <StatusDot color={getTaskStatusColor(status)} />,
+                  },
+                  !!(from || to) && {
+                    label: t('domain.date'),
+                    value: filterDateRange(
+                      from && getDateStringFromDate(from),
+                      to && getDateStringFromDate(to),
+                    ),
+                  },
+                ]}
               />
             </View>
-            <V2AppliedFilters
-              onEdit={openFilters}
-              items={[
-                !!manager && {
-                  label: t('domain.assignee'),
-                  value: getMemberDisplayName(manager),
-                  leading: (
-                    <Avatar uri={manager.profileImageUrl} size={spacing.lg} />
-                  ),
-                },
-                status !== 'all' && {
-                  label: t('domain.status'),
-                  value: t(`domain.statuses.${status}`),
-                  leading: <StatusDot color={getTaskStatusColor(status)} />,
-                },
-                !!(from || to) && {
-                  label: t('domain.date'),
-                  value: filterDateRange(
-                    from && getDateStringFromDate(from),
-                    to && getDateStringFromDate(to),
-                  ),
-                },
-              ]}
-            />
-          </View>
-        }
-        data={visits}
-        keyExtractor={v => String(v.id)}
-        ItemSeparatorComponent={CardSeparator}
-        renderItem={({item}) => (
-          <VisitationCard visitation={item} onPress={setDetail} />
-        )}
-        onEndReached={() => load()}
-        onEndReachedThreshold={0.3}
-        refreshing={refreshing}
-        onRefresh={() => load(true, true)}
-        ListEmptyComponent={
-          loading ? (
-            <SkeletonRows kind="visitation" />
-          ) : (
-            <View style={v2SectionStyles.panel}>
-              <ScreenState
-                kind={error ? 'error' : 'empty'}
-                message={
-                  error
-                    ? undefined
-                    : t(
-                        query || status !== 'all' || manager || from || to
-                          ? 'domain.noSearchResults'
-                          : 'domain.visitsEmpty',
-                      )
-                }
-                onRetry={() => load(true)}
-              />
-            </View>
-          )
-        }
-        ListFooterComponent={
-          visits.length ? (
+          }
+          data={visits}
+          keyExtractor={v => String(v.id)}
+          ItemSeparatorComponent={CardSeparator}
+          renderItem={({item}) => (
+            <VisitationCard visitation={item} onPress={setDetail} />
+          )}
+          onEndReached={() => load()}
+          onEndReachedThreshold={0.3}
+          refreshing={refreshing}
+          onRefresh={() => load(true, true)}
+          ListEmptyComponent={
             loading ? (
-              refreshing ? null : (
-                <SkeletonRows kind="visitation" count={2} />
-              )
-            ) : error ? (
-              <ScreenState kind="error" onRetry={() => load(!more.current)} />
-            ) : hasMore ? (
-              <Button
-                text={t('domain.loadMore')}
-                variant="secondary"
-                onPress={() => load()}
-              />
+              <SkeletonRows kind="visitation" />
+            ) : (
+              <View style={v2SectionStyles.panel}>
+                <ScreenState
+                  kind={error ? 'error' : 'empty'}
+                  message={
+                    error
+                      ? undefined
+                      : t(
+                          query || status !== 'all' || manager || from || to
+                            ? 'domain.noSearchResults'
+                            : 'domain.visitsEmpty',
+                        )
+                  }
+                  onRetry={() => load(true)}
+                />
+              </View>
+            )
+          }
+          ListFooterComponent={
+            visits.length ? (
+              loading ? (
+                refreshing ? null : (
+                  <SkeletonRows kind="visitation" count={2} />
+                )
+              ) : error ? (
+                <ScreenState kind="error" onRetry={() => load(!more.current)} />
+              ) : hasMore ? (
+                <Button
+                  text={t('domain.loadMore')}
+                  variant="secondary"
+                  onPress={() => load()}
+                />
+              ) : null
             ) : null
-          ) : null
-        }
-      />
-      <BottomSheet
-        key={focus ?? 'all-filters'}
-        onShow={() => {
-          setFilterSheetShown(true);
-          if (focus === t('domain.assignee')) setPickManager(true);
-        }}
-        visible={!!draft}
-        title={focus ?? t('domain.filters')}
-        presentation="v2"
-        scroll
-        onClose={closeFilters}
-        onReset={focus ? undefined : () => setDraft(defaultFilters)}
-        confirm={{
-          label: t('domain.apply'),
-          disabled: invalidRange,
-          onPress: () => {
-            if (draft) setApplied(draft);
-            closeFilters();
-          },
-        }}>
-        {draft && (
-          <>
-            {(!focus || focus === t('domain.assignee')) && (
-              <Field label={t('domain.assignee')}>
-                <View style={domainStyles.row}>
-                  <View style={domainStyles.cell}>
-                    {draft.manager ? (
-                      <View
-                        style={[v2SectionStyles.panel, styles.assigneeCard]}>
-                        <MemberCard
-                          member={draft.manager}
+          }
+        />
+        <BottomSheet
+          key={focus ?? 'all-filters'}
+          onShow={() => {
+            setFilterSheetShown(true);
+            if (focus === t('domain.assignee')) setPickManager(true);
+          }}
+          visible={!!draft}
+          title={focus ?? t('domain.filters')}
+          presentation="v2"
+          scroll
+          onClose={closeFilters}
+          onReset={focus ? undefined : () => setDraft(defaultFilters)}
+          confirm={{
+            label: t('domain.apply'),
+            disabled: invalidRange,
+            onPress: () => {
+              if (draft) setApplied(draft);
+              closeFilters();
+            },
+          }}>
+          {draft && (
+            <>
+              {(!focus || focus === t('domain.assignee')) && (
+                <Field label={t('domain.assignee')}>
+                  <View style={domainStyles.row}>
+                    <View style={domainStyles.cell}>
+                      {draft.manager ? (
+                        <View
+                          style={[v2SectionStyles.panel, styles.assigneeCard]}>
+                          <MemberCard
+                            member={draft.manager}
+                            onPress={() => setPickManager(true)}
+                          />
+                        </View>
+                      ) : (
+                        <V2FilterSearch
+                          label={t('domain.searchAssignee')}
                           onPress={() => setPickManager(true)}
                         />
-                      </View>
-                    ) : (
-                      <V2FilterSearch
-                        label={t('domain.searchAssignee')}
-                        onPress={() => setPickManager(true)}
+                      )}
+                    </View>
+                    {draft.manager && (
+                      <Button
+                        variant="secondary"
+                        width="auto"
+                        text={t('domain.all')}
+                        onPress={() => setDraft({...draft, manager: undefined})}
                       />
                     )}
                   </View>
-                  {draft.manager && (
-                    <Button
-                      variant="secondary"
-                      width="auto"
-                      text={t('domain.all')}
-                      onPress={() => setDraft({...draft, manager: undefined})}
-                    />
-                  )}
-                </View>
-              </Field>
-            )}
-            {(!focus || focus === t('domain.date')) && (
-              <Field label={t('domain.from')}>
-                <DateField
+                </Field>
+              )}
+              {(!focus || focus === t('domain.date')) && (
+                <Field label={t('domain.from')}>
+                  <DateField
+                    appearance="grouped"
+                    fieldLabel={t('domain.from')}
+                    mode="date"
+                    value={draft.from ?? null}
+                    onChange={value =>
+                      setDraft(previous =>
+                        previous ? {...previous, from: value} : undefined,
+                      )
+                    }
+                    onClear={() =>
+                      setDraft(previous =>
+                        previous ? {...previous, from: undefined} : undefined,
+                      )
+                    }
+                  />
+                </Field>
+              )}
+              {(!focus || focus === t('domain.date')) && (
+                <Field label={t('domain.to')}>
+                  <DateField
+                    appearance="grouped"
+                    fieldLabel={t('domain.to')}
+                    mode="date"
+                    value={draft.to ?? null}
+                    onChange={value =>
+                      setDraft(previous =>
+                        previous ? {...previous, to: value} : undefined,
+                      )
+                    }
+                    onClear={() =>
+                      setDraft(previous =>
+                        previous ? {...previous, to: undefined} : undefined,
+                      )
+                    }
+                  />
+                </Field>
+              )}
+              {(!focus || focus === t('domain.status')) && (
+                <SelectField
                   appearance="grouped"
-                  fieldLabel={t('domain.from')}
-                  mode="date"
-                  value={draft.from ?? null}
-                  onChange={value =>
-                    setDraft(previous =>
-                      previous ? {...previous, from: value} : undefined,
-                    )
+                  initiallyOpen={
+                    filterSheetShown && focus === t('domain.status')
                   }
-                  onClear={() =>
-                    setDraft(previous =>
-                      previous ? {...previous, from: undefined} : undefined,
-                    )
-                  }
+                  label={t('domain.status')}
+                  value={draft.status}
+                  options={[
+                    'all',
+                    'reserve',
+                    'inProgress',
+                    'done',
+                    'pending',
+                    'canceled',
+                  ].map(value => ({
+                    value,
+                    indicatorColor: getTaskStatusColor(value),
+                    label:
+                      value === 'all'
+                        ? t('domain.all')
+                        : t(`domain.statuses.${value}`),
+                  }))}
+                  onChange={value => setDraft({...draft, status: value})}
                 />
-              </Field>
-            )}
-            {(!focus || focus === t('domain.date')) && (
-              <Field label={t('domain.to')}>
-                <DateField
-                  appearance="grouped"
-                  fieldLabel={t('domain.to')}
-                  mode="date"
-                  value={draft.to ?? null}
-                  onChange={value =>
-                    setDraft(previous =>
-                      previous ? {...previous, to: value} : undefined,
-                    )
-                  }
-                  onClear={() =>
-                    setDraft(previous =>
-                      previous ? {...previous, to: undefined} : undefined,
-                    )
-                  }
-                />
-              </Field>
-            )}
-            {(!focus || focus === t('domain.status')) && (
-              <SelectField
-                appearance="grouped"
-                initiallyOpen={filterSheetShown && focus === t('domain.status')}
-                label={t('domain.status')}
-                value={draft.status}
-                options={[
-                  'all',
-                  'reserve',
-                  'inProgress',
-                  'done',
-                  'pending',
-                  'canceled',
-                ].map(value => ({
-                  value,
-                  indicatorColor: getTaskStatusColor(value),
-                  label:
-                    value === 'all'
-                      ? t('domain.all')
-                      : t(`domain.statuses.${value}`),
-                }))}
-                onChange={value => setDraft({...draft, status: value})}
-              />
-            )}
-            {invalidRange && (
-              <MainText color={colors.danger}>
-                {t('domain.invalidFilterRange')}
-              </MainText>
-            )}
-          </>
-        )}
-        {draft && pickManager && (
-          <MemberPicker
-            visible
-            fullScreen
-            title={t('domain.searchAssignee')}
-            churchId={churchId}
-            mode="single"
-            initialSelected={draft.manager ? [draft.manager] : []}
-            onClose={() => setPickManager(false)}
-            onConfirm={value =>
-              setDraft(prev => (prev ? {...prev, manager: value[0]} : prev))
-            }
-          />
-        )}
-      </BottomSheet>
-      <VisitationDetail
-        visible={!!detail}
-        churchId={churchId}
-        visitationId={detail}
-        onClose={() => setDetail(undefined)}
-        onPreview={visit =>
-          setVisits(items =>
-            items.map(item => (item.id === visit.id ? visit : item)),
-          )
-        }
-        onDeleted={() => load(true, false, true)}
-        onUpdated={() => load(true, false, true)}
-      />
-      <VisitationAdd
-        visible={add}
-        churchId={churchId}
-        onClose={() => setAdd(false)}
-        onCreated={() => load(true, false, true)}
-      />
-    </ScreenLayout>
+              )}
+              {invalidRange && (
+                <MainText color={colors.danger}>
+                  {t('domain.invalidFilterRange')}
+                </MainText>
+              )}
+            </>
+          )}
+          {draft && pickManager && (
+            <MemberPicker
+              visible
+              fullScreen
+              title={t('domain.searchAssignee')}
+              churchId={churchId}
+              mode="single"
+              initialSelected={draft.manager ? [draft.manager] : []}
+              onClose={() => setPickManager(false)}
+              onConfirm={value =>
+                setDraft(prev => (prev ? {...prev, manager: value[0]} : prev))
+              }
+            />
+          )}
+        </BottomSheet>
+
+        <VisitationAdd
+          visible={add}
+          churchId={churchId}
+          onClose={() => setAdd(false)}
+          onCreated={() => load(true, false, true)}
+        />
+      </ScreenLayout>
+    </AdaptivePanes>
   );
 }
 

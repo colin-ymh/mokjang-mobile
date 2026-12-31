@@ -22,6 +22,7 @@ import {Worship} from '../../../models/worship/worship';
 import {showErrorAlert} from '../../../utils/error-handler';
 import useChurchGroups from '../../../hooks/use-church-groups';
 import {getDateStringFromDate, getDateFromString} from '../../../utils/date';
+import {AdaptiveDetail} from '../../atoms/common/layout/adaptive-layout';
 import ScreenLayout, {
   floatingHeaderInset,
 } from '../../atoms/common/layout/screen-layout';
@@ -64,6 +65,40 @@ export default function AttendanceOverview({
   AttendanceStackParams,
   typeof ATTENDANCE_STACK.OVERVIEW.NAME
 >) {
+  return (
+    <AttendanceOverviewContent
+      params={route.params}
+      onChange={navigation.setParams}
+      onClose={navigation.goBack}
+      addFocusListener={navigation.addListener}
+      onOpenRoster={params =>
+        navigation.navigate(ATTENDANCE_STACK.ROSTER.NAME, params)
+      }
+    />
+  );
+}
+
+export function AttendanceOverviewContent({
+  params,
+  onChange,
+  onClose,
+  onOpenRoster,
+  addFocusListener,
+  presentation,
+}: {
+  params: AttendanceStackParams[typeof ATTENDANCE_STACK.OVERVIEW.NAME];
+  onChange: (
+    params: Partial<
+      AttendanceStackParams[typeof ATTENDANCE_STACK.OVERVIEW.NAME]
+    >,
+  ) => void;
+  onClose: () => void;
+  presentation?: {inline: boolean; visible: boolean};
+  addFocusListener?: (event: 'focus', listener: () => void) => () => void;
+  onOpenRoster: (
+    params: AttendanceStackParams[typeof ATTENDANCE_STACK.ROSTER.NAME],
+  ) => void;
+}) {
   const {t} = useTranslation();
   const listRef = useRef<FlatList<Enrollment>>(null);
   const scrollToTop = useScrollToTopButton(() =>
@@ -137,7 +172,7 @@ export default function AttendanceOverview({
   const [optionsRetry, setOptionsRetry] = useState(0);
   const fromDate = getDateStringFromDate(from);
   const toDate = getDateStringFromDate(to);
-  const {worshipId, worshipTitle, worshipDay, repeatPeriod = 1} = route.params;
+  const {worshipId, worshipTitle, worshipDay, repeatPeriod = 1} = params;
 
   const openEditor = async () => {
     if (!churchId || editorLoading.current) return;
@@ -270,7 +305,7 @@ export default function AttendanceOverview({
     setLoading(true);
     setError(false);
     try {
-      const r = await getWorshipEnrollments(churchId, route.params.worshipId, {
+      const r = await getWorshipEnrollments(churchId, worshipId, {
         page: page.current,
         take: 30,
         order,
@@ -309,7 +344,7 @@ export default function AttendanceOverview({
     return invalidate; // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     churchId,
-    route.params.worshipId,
+    worshipId,
     group,
     from,
     to,
@@ -320,17 +355,17 @@ export default function AttendanceOverview({
   ]);
   useEffect(
     () =>
-      navigation?.addListener?.('focus', () => {
+      addFocusListener?.('focus', () => {
         if (!returnedFromRoster.current) return;
         returnedFromRoster.current = false;
         setRefresh(n => n + 1);
       }),
-    [navigation],
+    [addFocusListener],
   );
   const open = (sessionDate?: string) => {
     returnedFromRoster.current = true;
-    navigation.navigate(ATTENDANCE_STACK.ROSTER.NAME, {
-      ...route.params,
+    onOpenRoster({
+      ...params,
       sessionDate,
       groupId: group,
     });
@@ -340,7 +375,7 @@ export default function AttendanceOverview({
     typeof reportedRate === 'number' && Number.isFinite(reportedRate)
       ? Math.max(0, Math.min(100, reportedRate))
       : undefined;
-  return (
+  const detail = (
     <ScreenLayout
       scrollToTop={scrollToTop}
       grouped
@@ -350,7 +385,7 @@ export default function AttendanceOverview({
           <V2IconButton
             icon="back"
             label={t('common.back')}
-            onPress={() => navigation.goBack()}
+            onPress={onClose}
           />
           <View style={v2ActionStyles.group}>
             <V2IconButton
@@ -402,7 +437,7 @@ export default function AttendanceOverview({
                   worship => String(worship.id) === value,
                 );
                 if (!selected) return;
-                navigation.setParams({
+                onChange({
                   worshipId: selected.id,
                   worshipTitle: selected.title,
                   worshipDay: selected.worshipDay,
@@ -670,6 +705,20 @@ export default function AttendanceOverview({
           ) : null
         }
       />
+    </ScreenLayout>
+  );
+  return (
+    <>
+      {presentation ? (
+        <AdaptiveDetail
+          visible={presentation.visible}
+          inline={presentation.inline}
+          onClose={onClose}>
+          {detail}
+        </AdaptiveDetail>
+      ) : (
+        detail
+      )}
       {dateDraft && (
         <BottomSheet
           visible
@@ -724,7 +773,7 @@ export default function AttendanceOverview({
           api={worshipApi}
           onClose={() => setEditingWorship(undefined)}
           onPreview={values =>
-            navigation.setParams({
+            onChange({
               worshipTitle: values.title,
               worshipDay: values.worshipDay,
               repeatPeriod: values.repeatPeriod,
@@ -733,10 +782,10 @@ export default function AttendanceOverview({
           onSaved={input => {
             setEditingWorship(undefined);
             if (!input) {
-              navigation.goBack();
+              onClose();
               return;
             }
-            navigation.setParams({
+            onChange({
               worshipTitle: input.title,
               worshipDay: input.worshipDay,
               repeatPeriod: input.repeatPeriod,
@@ -757,7 +806,7 @@ export default function AttendanceOverview({
           }}
         />
       )}
-    </ScreenLayout>
+    </>
   );
 }
 

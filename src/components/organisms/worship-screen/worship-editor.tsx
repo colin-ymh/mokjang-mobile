@@ -119,6 +119,7 @@ export default function WorshipEditor({
       presentationStyle="fullScreen"
       onRequestClose={close}>
       <ScreenLayout
+        width="form"
         grouped
         scroll
         edges={['top', 'left', 'right', 'bottom']}

@@ -3,7 +3,7 @@ import {getTaskStatusColor} from '../../../constants/style/task-status-color';
 import VisitationEdit from './visitation-edit';
 import {useEffect, useMemo, useState} from 'react';
 import {Alert, StyleSheet, View} from 'react-native';
-import SafeAreaModal from '../../atoms/common/layout/safe-area-modal';
+import {AdaptiveDetail} from '../../atoms/common/layout/adaptive-layout';
 import {useTranslation} from 'react-i18next';
 import {VisitationApi} from '../../../api/visitation/visitation.api';
 import {Visitation} from '../../../models/visitation/visitation';
@@ -41,6 +41,7 @@ const dateTime = (str: string) => {
 };
 export default function VisitationDetail({
   visible,
+  inline = false,
   churchId,
   visitationId,
   onClose,
@@ -49,6 +50,7 @@ export default function VisitationDetail({
   onPreview,
 }: {
   visible: boolean;
+  inline?: boolean;
   churchId?: number;
   visitationId?: string;
   onClose: () => void;
@@ -59,6 +61,7 @@ export default function VisitationDetail({
   const {t} = useTranslation();
   const showToast = useAppToast();
   const [editing, setEditing] = useState(false);
+  const [editorInline, setEditorInline] = useState(false);
   const api = useMemo(() => new VisitationApi(), []);
   const [visit, setVisit] = useState<Visitation | null>(null),
     [loading, setLoading] = useState(
@@ -136,10 +139,10 @@ export default function VisitationDetail({
   };
   const details = visit?.visitationDetails ?? [];
   return (
-    <SafeAreaModal
+    <AdaptiveDetail
       visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}>
+      inline={editing ? editorInline : inline}
+      onClose={onClose}>
       <ScreenLayout
         grouped
         scroll
@@ -157,7 +160,10 @@ export default function VisitationDetail({
                   icon="edit"
                   label={t('domain.edit')}
                   disabled={saving}
-                  onPress={() => setEditing(true)}
+                  onPress={() => {
+                    setEditorInline(inline);
+                    setEditing(true);
+                  }}
                 />
                 <V2IconButton
                   icon="trash"
@@ -329,7 +335,7 @@ export default function VisitationDetail({
           onUpdated();
         }}
       />
-    </SafeAreaModal>
+    </AdaptiveDetail>
   );
 }
 

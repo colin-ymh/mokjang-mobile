@@ -4,7 +4,11 @@ import V2IconButton, {
 } from '../../atoms/common/button/v2-icon-button';
 import {colors, spacing, typography} from '../../../constants/style/tokens';
 import {Church, management} from '../../../api/management/management.api';
-import SafeAreaModal from '../../atoms/common/layout/safe-area-modal';
+import {
+  AdaptiveDetail,
+  AdaptivePanes,
+  useAdaptiveLayout,
+} from '../../atoms/common/layout/adaptive-layout';
 import {useEffect, useRef, useState} from 'react';
 import {Clipboard, Share, StyleSheet, View} from 'react-native';
 import {useDispatch, useSelector} from 'react-redux';
@@ -53,6 +57,7 @@ type Page =
 
 export default function ChurchSettingsScreen() {
   const {t} = useTranslation();
+  const {split, listWidth} = useAdaptiveLayout();
   const showToast = useAppToast();
   const churchUser = useSelector(
     (state: RootState) => state.user.user.churchUser?.[0],
@@ -202,132 +207,136 @@ export default function ChurchSettingsScreen() {
   if (churchId && allowed && page === 'template')
     detail = <PermissionSettings churchId={churchId} back={back} />;
   return (
-    <SettingsFrame>
-      {allowed && (
-        <>
-          <SettingsSectionTitle>{t('settings.summary')}</SettingsSectionTitle>
-          <SettingsState {...info}>
-            {info.data && (
-              <SettingsPanel>
-                {counts.map(item => (
-                  <SettingsRow
-                    key={item.key}
-                    title={t(`settings.${item.key}`)}
-                    detail={String(info.data![item.key] ?? 0)}
-                    trailing={
-                      <SettingsInlineAction
-                        icon="retry"
-                        label={t('settings.refreshCount', {
-                          label: t(`settings.${item.key}`),
-                        })}
-                        onPress={() => setCountAction(item.key)}
-                      />
-                    }
-                  />
-                ))}
-              </SettingsPanel>
-            )}
-          </SettingsState>
-          <SettingsSectionTitle>{t('settings.church')}</SettingsSectionTitle>
-          <SettingsPanel>
-            {(
-              ['churchInformation', 'group', 'officer', 'ministry'] as const
-            ).map(id => (
+    <AdaptivePanes
+      split={split && !!detail}
+      listWidth={listWidth}
+      detail={
+        detail && (
+          <AdaptiveDetail visible inline={split} onClose={back}>
+            {detail}
+          </AdaptiveDetail>
+        )
+      }>
+      <SettingsFrame>
+        {allowed && (
+          <>
+            <SettingsSectionTitle>{t('settings.summary')}</SettingsSectionTitle>
+            <SettingsState {...info}>
+              {info.data && (
+                <SettingsPanel>
+                  {counts.map(item => (
+                    <SettingsRow
+                      key={item.key}
+                      title={t(`settings.${item.key}`)}
+                      detail={String(info.data![item.key] ?? 0)}
+                      trailing={
+                        <SettingsInlineAction
+                          icon="retry"
+                          label={t('settings.refreshCount', {
+                            label: t(`settings.${item.key}`),
+                          })}
+                          onPress={() => setCountAction(item.key)}
+                        />
+                      }
+                    />
+                  ))}
+                </SettingsPanel>
+              )}
+            </SettingsState>
+            <SettingsSectionTitle>{t('settings.church')}</SettingsSectionTitle>
+            <SettingsPanel>
+              {(
+                ['churchInformation', 'group', 'officer', 'ministry'] as const
+              ).map(id => (
+                <SettingsRow
+                  key={id}
+                  title={t(`settings.${id}`)}
+                  onPress={() => setPage(id)}
+                />
+              ))}
+            </SettingsPanel>
+            <SettingsSectionTitle>{t('settings.manager')}</SettingsSectionTitle>
+            <SettingsPanel>
               <SettingsRow
-                key={id}
-                title={t(`settings.${id}`)}
-                onPress={() => setPage(id)}
+                title={t('settings.manager')}
+                onPress={() => setPage('manager')}
               />
-            ))}
-          </SettingsPanel>
-          <SettingsSectionTitle>{t('settings.manager')}</SettingsSectionTitle>
-          <SettingsPanel>
-            <SettingsRow
-              title={t('settings.manager')}
-              onPress={() => setPage('manager')}
-            />
-            <SettingsRow
-              title={t('settings.churchInvite')}
-              onPress={() => setPage('invite')}
-            />
-            <SettingsRow
-              title={t('settings.joinRequests')}
-              onPress={() => setPage('joinRequests')}
-            />
-          </SettingsPanel>
-          <SettingsSectionTitle>
-            {t('settings.permission')}
-          </SettingsSectionTitle>
-          <SettingsPanel>
-            <SettingsRow
-              title={t('settings.template')}
-              onPress={() => setPage('template')}
-            />
-          </SettingsPanel>
-        </>
-      )}
-      <SettingsSectionTitle>{t('account.title')}</SettingsSectionTitle>
-      <SettingsPanel>
-        <SettingsRow
-          title={t('account.logout')}
-          onPress={() => setAction('logout')}
-        />
-        <SettingsRow
-          title={t('account.withdraw')}
-          onPress={() => setAction('withdraw')}
-        />
-      </SettingsPanel>
-      <ConfirmationDialog
-        visible={!!action}
-        title={t(action === 'withdraw' ? 'account.withdraw' : 'account.logout')}
-        destructive={action === 'withdraw'}
-        onClose={() => {
-          if (!lock.current) setAction(undefined);
-        }}
-        confirm={{
-          label: t(
+              <SettingsRow
+                title={t('settings.churchInvite')}
+                onPress={() => setPage('invite')}
+              />
+              <SettingsRow
+                title={t('settings.joinRequests')}
+                onPress={() => setPage('joinRequests')}
+              />
+            </SettingsPanel>
+            <SettingsSectionTitle>
+              {t('settings.permission')}
+            </SettingsSectionTitle>
+            <SettingsPanel>
+              <SettingsRow
+                title={t('settings.template')}
+                onPress={() => setPage('template')}
+              />
+            </SettingsPanel>
+          </>
+        )}
+        <SettingsSectionTitle>{t('account.title')}</SettingsSectionTitle>
+        <SettingsPanel>
+          <SettingsRow
+            title={t('account.logout')}
+            onPress={() => setAction('logout')}
+          />
+          <SettingsRow
+            title={t('account.withdraw')}
+            onPress={() => setAction('withdraw')}
+          />
+        </SettingsPanel>
+        <ConfirmationDialog
+          visible={!!action}
+          title={t(
             action === 'withdraw' ? 'account.withdraw' : 'account.logout',
-          ),
-          loading: busy,
-          onPress: runAccountAction,
-        }}>
-        <MainText fontSize={typography.body}>
-          {t(
-            action === 'withdraw'
-              ? 'account.withdrawConfirmation'
-              : 'account.logoutConfirmation',
           )}
-        </MainText>
-      </ConfirmationDialog>
-      {allowed && countAction && (
-        <SettingsEdit
-          presentation="dialog"
-          title={t('settings.refreshCount', {
-            label: t(`settings.${countAction}`),
-          })}
-          close={() => setCountAction(undefined)}
-          label={t('common.confirm')}
-          save={async () => {
-            const count = counts.find(item => item.key === countAction);
-            if (count && churchId)
-              await management.write(churchId, 'patch', count.path);
-            info.reload();
+          destructive={action === 'withdraw'}
+          onClose={() => {
+            if (!lock.current) setAction(undefined);
+          }}
+          confirm={{
+            label: t(
+              action === 'withdraw' ? 'account.withdraw' : 'account.logout',
+            ),
+            loading: busy,
+            onPress: runAccountAction,
           }}>
           <MainText fontSize={typography.body}>
-            {t('settings.refreshHint')}
+            {t(
+              action === 'withdraw'
+                ? 'account.withdrawConfirmation'
+                : 'account.logoutConfirmation',
+            )}
           </MainText>
-        </SettingsEdit>
-      )}
-      {detail && (
-        <SafeAreaModal
-          visible
-          animationType="slide"
-          presentationStyle="fullScreen"
-          onRequestClose={back}>
-          {detail}
-        </SafeAreaModal>
-      )}
-    </SettingsFrame>
+        </ConfirmationDialog>
+        {allowed && countAction && (
+          <SettingsEdit
+            presentation="dialog"
+            title={t('settings.refreshCount', {
+              label: t(`settings.${countAction}`),
+            })}
+            close={() => setCountAction(undefined)}
+            label={t('common.confirm')}
+            save={async () => {
+              const count = counts.find(item => item.key === countAction);
+              if (count && churchId)
+                await management.write(churchId, 'patch', count.path);
+              info.reload();
+            }}>
+            <MainText fontSize={typography.body}>
+              {t('settings.refreshHint')}
+            </MainText>
+          </SettingsEdit>
+        )}
+      </SettingsFrame>
+    </AdaptivePanes>
   );
 }
 

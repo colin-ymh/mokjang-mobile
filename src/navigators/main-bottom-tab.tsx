@@ -1,7 +1,9 @@
 import ChurchSettingsScreen from '../components/organisms/church-settings/church-settings-screen';
 import {useTranslation} from 'react-i18next';
+import {Platform} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Svg, {Path} from 'react-native-svg';
-import {colors, spacing} from '../constants/style/tokens';
+import {adaptive, colors, spacing} from '../constants/style/tokens';
 import {getFocusedRouteNameFromRoute} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 
@@ -17,6 +19,8 @@ import AttendanceScreen from '../screens/main-bottom-tab/attendance-screen';
 import EducationScreen from '../screens/main-bottom-tab/education-screen';
 import TaskScreen from '../screens/main-bottom-tab/task-screen';
 import CalendarScreen from '../screens/main-bottom-tab/calendar-screen';
+
+import {useAdaptiveLayout} from '../components/atoms/common/layout/adaptive-layout';
 
 const Tab = createBottomTabNavigator<MainBottomTabParams>();
 const icons: Record<keyof MainBottomTabParams, string> = {
@@ -36,6 +40,8 @@ type MainBottomTabProps = {};
 
 const MainBottomTab = ({}: MainBottomTabProps) => {
   const {t} = useTranslation();
+  const {rail} = useAdaptiveLayout();
+  const {top} = useSafeAreaInsets();
   return (
     <Tab.Navigator
       initialRouteName={MAIN_BOTTOM_TAB.MEMBER.NAME}
@@ -44,13 +50,30 @@ const MainBottomTab = ({}: MainBottomTabProps) => {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarHideOnKeyboard: true,
+        tabBarPosition: rail ? 'left' : 'bottom',
+        tabBarVariant: rail ? 'material' : 'uikit',
+        tabBarLabelPosition: 'below-icon',
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           paddingTop: spacing.xs,
+          ...(rail
+            ? {
+                width: adaptive.rail,
+                borderRightColor: colors.border,
+                paddingTop:
+                  Math.max(
+                    top,
+                    Platform.OS === 'ios' && Platform.isPad
+                      ? adaptive.windowControls
+                      : 0,
+                  ) + spacing.sm,
+              }
+            : {}),
         },
         tabBarLabelStyle: {fontSize: 10, fontWeight: '600'},
         tabBarLabel: t(`navigation.${route.name}`),
+        tabBarButtonTestID: `main-tab-${route.name}`,
         // React Navigation invokes this render prop with icon measurements.
         // eslint-disable-next-line react/no-unstable-nested-components
         tabBarIcon: ({color, size}) => (

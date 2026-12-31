@@ -9,6 +9,7 @@ import {
 import {useTranslation} from 'react-i18next';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {
+  adaptive,
   colors,
   radius,
   spacing,
@@ -107,7 +108,7 @@ const styles = StyleSheet.create({
   },
   dialog: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: adaptive.dialog,
     flexShrink: 1,
     backgroundColor: colors.surface,
     borderRadius: radius.panel,

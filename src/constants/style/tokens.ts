@@ -9,6 +9,21 @@ export const spacing = {
   xl: 24,
   xxl: 32,
 } as const;
+export const adaptive = {
+  navigationMin: 600,
+  splitMin: 760,
+  rail: 92,
+  windowControls: 64,
+  listMin: 272,
+  listMax: 334,
+  content: 840,
+  form: 640,
+  picker: 600,
+  auth: 480,
+  sheet: 520,
+  dialog: 440,
+} as const;
+
 export const radius = {
   sm: 6,
   control: 10,

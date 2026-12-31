@@ -91,6 +91,7 @@ export function SettingsFrame({
   actions,
   children,
   scroll = true,
+  width,
   edges,
   scrollToTop,
 }: {
@@ -102,6 +103,7 @@ export function SettingsFrame({
   actions?: ReactNode;
   children: ReactNode;
   scroll?: boolean;
+  width?: 'auth' | 'content' | 'form';
   edges?: Edge[];
   scrollToTop?: {visible: boolean; onPress: () => void};
 }) {
@@ -127,6 +129,7 @@ export function SettingsFrame({
   return (
     <ScreenLayout
       grouped
+      width={width}
       scroll={scroll}
       edges={edges ?? (back ? ['top', 'left', 'right', 'bottom'] : undefined)}
       scrollToTop={scrollToTop}
@@ -545,6 +548,7 @@ export function SettingsEdit({
         presentationStyle="fullScreen"
         onRequestClose={onClose}>
         <SettingsFrame
+          width="form"
           back={onClose}
           actions={
             confirm && (

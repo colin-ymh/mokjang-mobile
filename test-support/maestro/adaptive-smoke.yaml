@@ -1,0 +1,53 @@
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      text: '교인 검색|이름 또는 휴대폰 번호|총 36명'
+    timeout: 30000
+- takeScreenshot: ${DEVICE}-members
+- tapOn:
+    text: '강지민.*|김가은.*|김다온.*'
+    index: 0
+- extendedWaitUntil:
+    visible: '기본 정보'
+    timeout: 20000
+- takeScreenshot: ${DEVICE}-member-detail
+- tapOn: '뒤로 가기'
+- extendedWaitUntil:
+    visible:
+      id: 'main-tab-AttendanceScreen'
+    timeout: 15000
+- tapOn:
+    id: 'main-tab-AttendanceScreen'
+- extendedWaitUntil:
+    visible:
+      id: worship-row-w1
+    timeout: 20000
+- takeScreenshot: ${DEVICE}-worship
+- tapOn:
+    id: worship-row-w1
+- extendedWaitUntil:
+    visible: '.*평균 출석률.*'
+    timeout: 20000
+- takeScreenshot: ${DEVICE}-attendance
+- tapOn: '뒤로 가기'
+- extendedWaitUntil:
+    visible:
+      id: 'main-tab-VisitationScreen'
+    timeout: 15000
+- tapOn:
+    id: 'main-tab-VisitationScreen'
+- extendedWaitUntil:
+    visible: '.*날짜순.*'
+    timeout: 20000
+- takeScreenshot: ${DEVICE}-visitations
+- extendedWaitUntil:
+    visible:
+      id: 'main-tab-ChurchSettingsScreen'
+    timeout: 15000
+- tapOn:
+    id: 'main-tab-ChurchSettingsScreen'
+- extendedWaitUntil:
+    visible: '.*교회 정보.*'
+    timeout: 20000
+- takeScreenshot: ${DEVICE}-settings

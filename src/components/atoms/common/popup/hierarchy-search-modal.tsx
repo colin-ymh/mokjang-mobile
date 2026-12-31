@@ -49,6 +49,7 @@ export default function HierarchySearchModal({
       presentationStyle="fullScreen"
       onRequestClose={onClose}>
       <ScreenLayout
+        width="picker"
         grouped
         scroll
         edges={['top', 'left', 'right', 'bottom']}

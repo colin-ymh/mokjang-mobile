@@ -3,7 +3,7 @@ import {getMemberDisplayName} from '../../../utils/member-display-name';
 import MemberEdit from './member-edit';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Alert, View} from 'react-native';
-import SafeAreaModal from '../../atoms/common/layout/safe-area-modal';
+import {AdaptiveDetail} from '../../atoms/common/layout/adaptive-layout';
 import {useTranslation} from 'react-i18next';
 import {MemberApi} from '../../../api/member/member.api';
 import {Member} from '../../../models/member/member';
@@ -58,6 +58,7 @@ const date = (value?: string) =>
   getDateStringFromDate(getDateFromString(value || ''));
 export default function MemberDetail({
   visible,
+  inline = false,
   churchId,
   memberId,
   onClose,
@@ -66,6 +67,7 @@ export default function MemberDetail({
   onPreview,
 }: {
   visible: boolean;
+  inline?: boolean;
   churchId?: number;
   memberId?: string;
   onClose: () => void;
@@ -76,6 +78,7 @@ export default function MemberDetail({
   const {t} = useTranslation();
   const showToast = useAppToast();
   const [editing, setEditing] = useState(false);
+  const [editorInline, setEditorInline] = useState(false);
   const api = useMemo(() => new MemberApi(), []);
   const [member, setMember] = useState<Member | null>(null),
     [currentId, setCurrentId] = useState(memberId),
@@ -270,10 +273,10 @@ export default function MemberDetail({
     'daughterInLaw',
   ];
   return (
-    <SafeAreaModal
+    <AdaptiveDetail
       visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}>
+      inline={editing ? editorInline : inline}
+      onClose={onClose}>
       <ScreenLayout
         grouped
         scroll
@@ -291,7 +294,10 @@ export default function MemberDetail({
                   icon="edit"
                   label={t('domain.edit')}
                   disabled={saving}
-                  onPress={() => setEditing(true)}
+                  onPress={() => {
+                    setEditorInline(inline);
+                    setEditing(true);
+                  }}
                 />
                 <V2IconButton
                   icon="trash"
@@ -616,6 +622,6 @@ export default function MemberDetail({
           onUpdated();
         }}
       />
-    </SafeAreaModal>
+    </AdaptiveDetail>
   );
 }

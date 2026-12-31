@@ -54,6 +54,7 @@ export default function LoginView({
   const {t} = useTranslation();
   return (
     <ScreenLayout
+      width="auth"
       grouped
       scroll
       contentStyle={styles.screen}

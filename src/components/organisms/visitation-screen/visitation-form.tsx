@@ -287,6 +287,7 @@ export default function VisitationForm({
       presentationStyle={visitation ? 'overFullScreen' : 'fullScreen'}
       onRequestClose={onClose}>
       <ScreenLayout
+        width="form"
         grouped
         scroll
         edges={['top', 'left', 'right', 'bottom']}

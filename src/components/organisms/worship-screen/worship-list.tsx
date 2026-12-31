@@ -2,7 +2,7 @@ import useScrollToTopButton from '../../../hooks/use-scroll-to-top-button';
 import {SkeletonRows} from '../../atoms/common/state/skeleton';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {FlatList, Pressable, StyleSheet, View} from 'react-native';
-import {useNavigation} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useSelector} from 'react-redux';
 import {useTranslation} from 'react-i18next';
@@ -34,11 +34,20 @@ import {
 } from '../../atoms/common/layout/v2-list-controls';
 import ScreenState from '../../atoms/common/state/screen-state';
 import WorshipEditor from './worship-editor';
+import {AttendanceOverviewContent} from './attendance-overview';
+import {
+  AdaptivePanes,
+  useAdaptiveLayout,
+} from '../../atoms/common/layout/adaptive-layout';
 
 const TAKE = 20;
 
 const WorshipList = () => {
   const {t} = useTranslation();
+  const {split, listWidth} = useAdaptiveLayout();
+  const focused = useIsFocused();
+  const [selected, setSelected] =
+    useState<AttendanceStackParams[typeof ATTENDANCE_STACK.OVERVIEW.NAME]>();
   const listRef = useRef<FlatList<Worship>>(null);
   const scrollToTop = useScrollToTopButton(() =>
     listRef.current?.scrollToOffset({offset: 0, animated: true}),
@@ -149,142 +158,171 @@ const WorshipList = () => {
 
   const onPressWorship = (worship: Worship) => {
     openedOverview.current = true;
-    navigation.navigate(ATTENDANCE_STACK.OVERVIEW.NAME, {
+    const params = {
       worshipId: worship.id,
       worshipTitle: worship.title,
       worshipDay: worship.worshipDay,
       repeatPeriod: worship.repeatPeriod,
-    });
+    };
+    if (split) setSelected(params);
+    else {
+      setSelected(undefined);
+      navigation.navigate(ATTENDANCE_STACK.OVERVIEW.NAME, params);
+    }
   };
 
   return (
-    <ScreenLayout
-      scrollToTop={scrollToTop}
-      grouped
-      floatingHeader={
-        <V2ListSearch
-          label={t('domain.worshipSearch')}
-          placeholder={t('domain.worshipSearchHint')}
-          value={search}
-          onChange={setSearch}
-          onSearch={() => setQuery(search.trim().toLocaleLowerCase())}
-          addLabel={t('domain.addWorship')}
-          addDisabled={!churchId}
-          onAdd={() => setCreating(true)}
-        />
+    <AdaptivePanes
+      split={split && !!selected}
+      listWidth={listWidth}
+      detail={
+        selected && (
+          <AttendanceOverviewContent
+            params={selected}
+            presentation={{visible: focused || split, inline: split}}
+            addFocusListener={navigation.addListener}
+            onChange={next =>
+              setSelected(current => current && {...current, ...next})
+            }
+            onClose={() => {
+              setSelected(undefined);
+              setRefresh(current => current + 1);
+            }}
+            onOpenRoster={params =>
+              navigation.navigate(ATTENDANCE_STACK.ROSTER.NAME, params)
+            }
+          />
+        )
       }>
-      <FlatList
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-        ref={listRef}
-        onScroll={scrollToTop.onScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={styles.list}
-        data={worships}
-        keyboardShouldPersistTaps="handled"
-        refreshing={loadMode === 'refresh'}
-        onRefresh={() => load('refresh')}
-        ListHeaderComponent={
-          <View style={styles.sort}>
-            <View style={styles.sortOptions}>
-              <SortTabs
-                value={order}
-                options={[
-                  {value: 'title', label: t('domain.worshipSortTitle')},
-                  {value: 'worshipDay', label: t('domain.worshipSortDay')},
-                ]}
-                onChange={value => {
-                  if (order === value) return;
-                  setOrder(value);
-                  setDirection('ASC');
-                }}
+      <ScreenLayout
+        scrollToTop={scrollToTop}
+        grouped
+        floatingHeader={
+          <V2ListSearch
+            label={t('domain.worshipSearch')}
+            placeholder={t('domain.worshipSearchHint')}
+            value={search}
+            onChange={setSearch}
+            onSearch={() => setQuery(search.trim().toLocaleLowerCase())}
+            addLabel={t('domain.addWorship')}
+            addDisabled={!churchId}
+            onAdd={() => setCreating(true)}
+          />
+        }>
+        <FlatList
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
+          ref={listRef}
+          onScroll={scrollToTop.onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={styles.list}
+          data={worships}
+          keyboardShouldPersistTaps="handled"
+          refreshing={loadMode === 'refresh'}
+          onRefresh={() => load('refresh')}
+          ListHeaderComponent={
+            <View style={styles.sort}>
+              <View style={styles.sortOptions}>
+                <SortTabs
+                  value={order}
+                  options={[
+                    {value: 'title', label: t('domain.worshipSortTitle')},
+                    {value: 'worshipDay', label: t('domain.worshipSortDay')},
+                  ]}
+                  onChange={value => {
+                    if (order === value) return;
+                    setOrder(value);
+                    setDirection('ASC');
+                  }}
+                />
+              </View>
+              <V2Order
+                label={t(
+                  order === 'title'
+                    ? 'domain.worshipSortTitle'
+                    : 'domain.worshipSortDay',
+                )}
+                ascending={direction === 'ASC'}
+                onPress={() =>
+                  setDirection(current => (current === 'ASC' ? 'DESC' : 'ASC'))
+                }
               />
             </View>
-            <V2Order
-              label={t(
-                order === 'title'
-                  ? 'domain.worshipSortTitle'
-                  : 'domain.worshipSortDay',
+          }
+          keyExtractor={item => String(item.id)}
+          renderItem={({item, index}) => (
+            <View
+              style={[
+                styles.surface,
+                index === 0 && styles.first,
+                index === worships.length - 1 && styles.last,
+              ]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityHint={t('domain.attendanceOverview')}
+                testID={`worship-row-${item.id}`}
+                onPress={() => onPressWorship(item)}
+                style={styles.row}>
+                <View style={styles.label}>
+                  <MainText fontSize={typography.section} fontWeight={600}>
+                    {item.title}
+                  </MainText>
+                  {item.description && (
+                    <MainText color={colors.muted}>{item.description}</MainText>
+                  )}
+                  <MainText fontSize={typography.label} color={colors.muted}>
+                    {t(`domain.weekdays.${item.worshipDay}`)} ·{' '}
+                    {item.worshipTargetGroups
+                      ?.map(target => target.group.name)
+                      .join(', ') ||
+                      (item.worshipTargetGroupIds?.length
+                        ? t('domain.group')
+                        : t('domain.allGroups'))}
+                  </MainText>
+                </View>
+                <V2Icon name="next" color={colors.muted} size={17} />
+              </Pressable>
+              {index < worships.length - 1 && (
+                <View style={v2SectionStyles.separator} />
               )}
-              ascending={direction === 'ASC'}
-              onPress={() =>
-                setDirection(current => (current === 'ASC' ? 'DESC' : 'ASC'))
-              }
-            />
-          </View>
-        }
-        keyExtractor={item => String(item.id)}
-        renderItem={({item, index}) => (
-          <View
-            style={[
-              styles.surface,
-              index === 0 && styles.first,
-              index === worships.length - 1 && styles.last,
-            ]}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityHint={t('domain.attendanceOverview')}
-              onPress={() => onPressWorship(item)}
-              style={styles.row}>
-              <View style={styles.label}>
-                <MainText fontSize={typography.section} fontWeight={600}>
-                  {item.title}
-                </MainText>
-                {item.description && (
-                  <MainText color={colors.muted}>{item.description}</MainText>
-                )}
-                <MainText fontSize={typography.label} color={colors.muted}>
-                  {t(`domain.weekdays.${item.worshipDay}`)} ·{' '}
-                  {item.worshipTargetGroups
-                    ?.map(target => target.group.name)
-                    .join(', ') ||
-                    (item.worshipTargetGroupIds?.length
-                      ? t('domain.group')
-                      : t('domain.allGroups'))}
+            </View>
+          )}
+          onEndReachedThreshold={0.4}
+          onEndReached={() => load()}
+          ListEmptyComponent={
+            error ? (
+              <ScreenState kind="error" onRetry={() => load('reset')} />
+            ) : loadMode ? (
+              <SkeletonRows kind="worship" />
+            ) : (
+              <View style={[v2SectionStyles.panel, v2SectionStyles.inset]}>
+                <MainText color={colors.muted}>
+                  {t(query ? 'domain.noSearchResults' : 'domain.servicesEmpty')}
                 </MainText>
               </View>
-              <V2Icon name="next" color={colors.muted} size={17} />
-            </Pressable>
-            {index < worships.length - 1 && (
-              <View style={v2SectionStyles.separator} />
-            )}
-          </View>
-        )}
-        onEndReachedThreshold={0.4}
-        onEndReached={() => load()}
-        ListEmptyComponent={
-          error ? (
-            <ScreenState kind="error" onRetry={() => load('reset')} />
-          ) : loadMode ? (
-            <SkeletonRows kind="worship" />
-          ) : (
-            <View style={[v2SectionStyles.panel, v2SectionStyles.inset]}>
-              <MainText color={colors.muted}>
-                {t(query ? 'domain.noSearchResults' : 'domain.servicesEmpty')}
-              </MainText>
-            </View>
-          )
-        }
-        ListFooterComponent={
-          error && worships.length ? (
-            <ScreenState kind="error" onRetry={() => load('reset')} />
-          ) : loadMode === 'page' && worships.length ? (
-            <SkeletonRows kind="worship" count={2} />
-          ) : null
-        }
-      />
-      {creating && churchId != null && (
-        <WorshipEditor
-          churchId={churchId}
-          api={worshipApi}
-          onClose={() => setCreating(false)}
-          onSaved={() => {
-            setCreating(false);
-            setRefresh(n => n + 1);
-          }}
+            )
+          }
+          ListFooterComponent={
+            error && worships.length ? (
+              <ScreenState kind="error" onRetry={() => load('reset')} />
+            ) : loadMode === 'page' && worships.length ? (
+              <SkeletonRows kind="worship" count={2} />
+            ) : null
+          }
         />
-      )}
-    </ScreenLayout>
+        {creating && churchId != null && (
+          <WorshipEditor
+            churchId={churchId}
+            api={worshipApi}
+            onClose={() => setCreating(false)}
+            onSaved={() => {
+              setCreating(false);
+              setRefresh(n => n + 1);
+            }}
+          />
+        )}
+      </ScreenLayout>
+    </AdaptivePanes>
   );
 };
 
